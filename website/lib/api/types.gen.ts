@@ -15,10 +15,88 @@ export type CancelSubscriptionResponse = {
 };
 
 /**
+ * CreateSessionRequest
+ */
+export type CreateSessionRequest = {
+    access_token: string;
+};
+
+/**
+ * DeleteProjectResponse
+ */
+export type DeleteProjectResponse = {
+    message: string;
+};
+
+/**
+ * DeleteWorkspaceRequest
+ */
+export type DeleteWorkspaceRequest = {
+    confirmation: string;
+};
+
+/**
+ * DeleteWorkspaceResponse
+ */
+export type DeleteWorkspaceResponse = {
+    message: string;
+};
+
+/**
  * DisconnectResponse
  */
 export type DisconnectResponse = {
     message: string;
+};
+
+/**
+ * IdentityEntitlements
+ */
+export type IdentityEntitlements = {
+    has_subscription?: boolean;
+    onboarding_completed?: boolean;
+};
+
+/**
+ * IdentityIntegration
+ */
+export type IdentityIntegration = {
+    provider: string;
+    account_name: string | null;
+    status: string;
+    token_encrypted: string;
+};
+
+/**
+ * IdentityProject
+ */
+export type IdentityProject = {
+    provider: string;
+    project_id: string;
+    project_name?: string | null;
+    project_slug?: string | null;
+    comm_provider?: string;
+    guild_id?: string | null;
+    channel_id: string;
+};
+
+/**
+ * IdentityUser
+ */
+export type IdentityUser = {
+    uuid: string;
+    email: string | null;
+    status: string;
+    name: string | null;
+    avatar?: string | null;
+};
+
+/**
+ * IdentityWorkspace
+ */
+export type IdentityWorkspace = {
+    uuid: string;
+    company_name: string;
 };
 
 /**
@@ -77,6 +155,7 @@ export type IntegrationScope = {
     id: string;
     name: string;
     parent_id?: string | null;
+    parent_name?: string | null;
 };
 
 /**
@@ -125,6 +204,22 @@ export type MatchItem = {
 };
 
 /**
+ * MergeWorkspaceUserRequest
+ */
+export type MergeWorkspaceUserRequest = {
+    target_user_id?: number | null;
+    target_provider?: string | null;
+    target_external_id?: string | null;
+    target_name?: string | null;
+    target_email?: string | null;
+    source_user_id?: number | null;
+    source_provider?: string | null;
+    source_external_id?: string | null;
+    source_name?: string | null;
+    source_email?: string | null;
+};
+
+/**
  * OnboardingRequest
  */
 export type OnboardingRequest = {
@@ -163,12 +258,52 @@ export type PlansResponse = {
 };
 
 /**
+ * ProjectResponse
+ */
+export type ProjectResponse = {
+    uuid: string;
+    pm_provider: string;
+    project_id: string;
+    project_name?: string | null;
+    project_slug?: string | null;
+    comm_provider: string;
+    guild_id?: string | null;
+    channel_id: string;
+    active: boolean;
+    created_on: string;
+    updated_on: string;
+};
+
+/**
  * RefreshResponse
  */
 export type RefreshResponse = {
     access_token: string;
     token_type: string;
     expires_in: number;
+};
+
+/**
+ * ResolveIdentityRequest
+ */
+export type ResolveIdentityRequest = {
+    provider: string;
+    external_id: string;
+    guild_id?: string | null;
+    channel_id?: string | null;
+};
+
+/**
+ * ResolveIdentityResponse
+ */
+export type ResolveIdentityResponse = {
+    linked?: boolean;
+    user: IdentityUser;
+    workspace: IdentityWorkspace | null;
+    project?: IdentityProject | null;
+    entitlements: IdentityEntitlements;
+    integrations: Array<IdentityIntegration>;
+    cached_at?: string | null;
 };
 
 /**
@@ -230,11 +365,31 @@ export type TaigaConnectRequest = {
 };
 
 /**
+ * UnmergeWorkspaceUserRequest
+ */
+export type UnmergeWorkspaceUserRequest = {
+    user_id: number;
+    provider: string;
+};
+
+/**
  * UpdateProfileRequest
  */
 export type UpdateProfileRequest = {
     name?: string | null;
     avatar?: string | null;
+};
+
+/**
+ * UpsertProjectRequest
+ */
+export type UpsertProjectRequest = {
+    project_name?: string | null;
+    pm_provider?: 'taiga' | 'jira';
+    project_id: string;
+    comm_provider?: 'discord' | 'slack';
+    channel_id: string;
+    active?: boolean;
 };
 
 /**
@@ -261,6 +416,24 @@ export type VerifyOtpRequest = {
 };
 
 /**
+ * WorkspaceItemResponse
+ */
+export type WorkspaceItemResponse = {
+    uuid: string;
+    company_name: string;
+    role: string;
+    plan_name?: string | null;
+    subscription_status?: string | null;
+};
+
+/**
+ * WorkspaceListResponse
+ */
+export type WorkspaceListResponse = {
+    workspaces: Array<WorkspaceItemResponse>;
+};
+
+/**
  * WorkspaceMemberResponse
  */
 export type WorkspaceMemberResponse = {
@@ -270,6 +443,14 @@ export type WorkspaceMemberResponse = {
     avatar?: string | null;
     role: string;
     status: string;
+    communication?: string | null;
+    communication_identifier?: string | null;
+    project_management?: string | null;
+    project_management_identifier?: string | null;
+    expires_at?: string | null;
+    accepted_at?: string | null;
+    created_by?: string | null;
+    created_at?: string | null;
 };
 
 /**
@@ -376,6 +557,39 @@ export type VerifyOtpResponses = {
 
 export type VerifyOtpResponse = VerifyOtpResponses[keyof VerifyOtpResponses];
 
+export type CreateSessionData = {
+    body: CreateSessionRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/session';
+};
+
+export type CreateSessionErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type CreateSessionError = CreateSessionErrors[keyof CreateSessionErrors];
+
+export type CreateSessionResponses = {
+    /**
+     * Document created, URL follows
+     */
+    201: {
+        [key: string]: unknown;
+    };
+};
+
+export type CreateSessionResponse = CreateSessionResponses[keyof CreateSessionResponses];
+
 export type RefreshTokenData = {
     body?: never;
     path?: never;
@@ -397,7 +611,9 @@ export type SocialLoginData = {
     path: {
         provider: string;
     };
-    query?: never;
+    query?: {
+        redirect?: string | null;
+    };
     url: '/api/auth/{provider}/login';
 };
 
@@ -535,18 +751,6 @@ export type GetCurrentSubscriptionResponses = {
 
 export type GetCurrentSubscriptionResponse = GetCurrentSubscriptionResponses[keyof GetCurrentSubscriptionResponses];
 
-export type DeleteWorkspaceRequest = { confirmation: string };
-
-export type DeleteWorkspaceData = {
-    body: DeleteWorkspaceRequest;
-    path?: never;
-    query?: never;
-    url: '/api/workspace';
-};
-
-export type DeleteWorkspaceResponses = { 200: { message: string } };
-export type DeleteWorkspaceResponse = DeleteWorkspaceResponses[keyof DeleteWorkspaceResponses];
-
 export type CancelSubscriptionData = {
     body?: never;
     path?: never;
@@ -594,6 +798,68 @@ export type ListWorkspaceUsersResponses = {
 };
 
 export type ListWorkspaceUsersResponse = ListWorkspaceUsersResponses[keyof ListWorkspaceUsersResponses];
+
+export type MergeWorkspaceUserData = {
+    body: MergeWorkspaceUserRequest;
+    path?: never;
+    query?: never;
+    url: '/api/users/merge';
+};
+
+export type MergeWorkspaceUserErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type MergeWorkspaceUserError = MergeWorkspaceUserErrors[keyof MergeWorkspaceUserErrors];
+
+export type MergeWorkspaceUserResponses = {
+    /**
+     * Request fulfilled, nothing follows
+     */
+    204: void;
+};
+
+export type MergeWorkspaceUserResponse = MergeWorkspaceUserResponses[keyof MergeWorkspaceUserResponses];
+
+export type UnmergeWorkspaceUserData = {
+    body: UnmergeWorkspaceUserRequest;
+    path?: never;
+    query?: never;
+    url: '/api/users/unmerge';
+};
+
+export type UnmergeWorkspaceUserErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type UnmergeWorkspaceUserError = UnmergeWorkspaceUserErrors[keyof UnmergeWorkspaceUserErrors];
+
+export type UnmergeWorkspaceUserResponses = {
+    /**
+     * Request fulfilled, nothing follows
+     */
+    204: void;
+};
+
+export type UnmergeWorkspaceUserResponse = UnmergeWorkspaceUserResponses[keyof UnmergeWorkspaceUserResponses];
 
 export type GetCurrentUserData = {
     body?: never;
@@ -1016,3 +1282,161 @@ export type ListChannelMembersResponses = {
 };
 
 export type ListChannelMembersResponse = ListChannelMembersResponses[keyof ListChannelMembersResponses];
+
+export type ListProjectMappingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/projects';
+};
+
+export type ListProjectMappingsResponses = {
+    /**
+     * Request fulfilled, document follows
+     */
+    200: Array<ProjectResponse>;
+};
+
+export type ListProjectMappingsResponse = ListProjectMappingsResponses[keyof ListProjectMappingsResponses];
+
+export type UpsertProjectMappingData = {
+    body: UpsertProjectRequest;
+    path?: never;
+    query?: never;
+    url: '/api/projects';
+};
+
+export type UpsertProjectMappingErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type UpsertProjectMappingError = UpsertProjectMappingErrors[keyof UpsertProjectMappingErrors];
+
+export type UpsertProjectMappingResponses = {
+    /**
+     * Request fulfilled, document follows
+     */
+    200: ProjectResponse;
+};
+
+export type UpsertProjectMappingResponse = UpsertProjectMappingResponses[keyof UpsertProjectMappingResponses];
+
+export type DeleteProjectMappingData = {
+    body?: never;
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/api/projects/{uuid}';
+};
+
+export type DeleteProjectMappingErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type DeleteProjectMappingError = DeleteProjectMappingErrors[keyof DeleteProjectMappingErrors];
+
+export type DeleteProjectMappingResponses = {
+    /**
+     * Request fulfilled, document follows
+     */
+    200: DeleteProjectResponse;
+};
+
+export type DeleteProjectMappingResponse = DeleteProjectMappingResponses[keyof DeleteProjectMappingResponses];
+
+export type ResolveIdentityData = {
+    body: ResolveIdentityRequest;
+    path?: never;
+    query?: never;
+    url: '/api/identity/resolve';
+};
+
+export type ResolveIdentityErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type ResolveIdentityError = ResolveIdentityErrors[keyof ResolveIdentityErrors];
+
+export type ResolveIdentityResponses = {
+    /**
+     * Request fulfilled, document follows
+     */
+    200: ResolveIdentityResponse;
+};
+
+export type ResolveIdentityResponse2 = ResolveIdentityResponses[keyof ResolveIdentityResponses];
+
+export type ListWorkspacesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/workspaces';
+};
+
+export type ListWorkspacesResponses = {
+    /**
+     * Request fulfilled, document follows
+     */
+    200: WorkspaceListResponse;
+};
+
+export type ListWorkspacesResponse = ListWorkspacesResponses[keyof ListWorkspacesResponses];
+
+export type DeleteWorkspaceData = {
+    body: DeleteWorkspaceRequest;
+    path?: never;
+    query?: never;
+    url: '/api/workspace';
+};
+
+export type DeleteWorkspaceErrors = {
+    /**
+     * Validation Exception
+     */
+    400: {
+        status_code: number;
+        detail: string;
+        extra?: null | {
+            [key: string]: unknown;
+        } | Array<unknown>;
+    };
+};
+
+export type DeleteWorkspaceError = DeleteWorkspaceErrors[keyof DeleteWorkspaceErrors];
+
+export type DeleteWorkspaceResponses = {
+    /**
+     * Request fulfilled, document follows
+     */
+    200: DeleteWorkspaceResponse;
+};
+
+export type DeleteWorkspaceResponse2 = DeleteWorkspaceResponses[keyof DeleteWorkspaceResponses];

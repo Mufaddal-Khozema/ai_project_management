@@ -39,3 +39,15 @@ class WorkspaceResponse(BaseModel):
     pm_platform: str | None
     created_on: datetime
     updated_on: datetime
+
+
+class WorkspaceItemResponse(BaseModel):
+    uuid: UUID
+    company_name: str
+    role: str
+    plan_name: str | None = None
+    subscription_status: str | None = None
+
+
+class WorkspaceListResponse(BaseModel):
+    workspaces: list[WorkspaceItemResponse]

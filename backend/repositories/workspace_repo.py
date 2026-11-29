@@ -16,6 +16,16 @@ async def find_by_user_id(user_id: int, *, include_deleted: bool = False) -> dic
     return rows[0] if rows else None
 
 
+async def find_by_uuid(workspace_uuid: str) -> Workspace | None:
+    return await (
+        Workspace.objects()
+        .get(
+            (Workspace.uuid == workspace_uuid) & Workspace.deleted_at.is_null()
+        )
+        .run()
+    )
+
+
 async def find_by_id(workspace_id: int) -> Workspace | None:
     return await (Workspace.objects().get(
         (Workspace.id == workspace_id) & Workspace.deleted_at.is_null()
@@ -31,6 +41,19 @@ async def find_by_member_id(member_user_id: int) -> Workspace | None:
     return await (Workspace.objects().get(
         (Workspace.id == memberships[0]["workspace_id"]) & Workspace.deleted_at.is_null()
     ).run())
+
+
+async def find_by_ids(workspace_ids: list[int]) -> list[Workspace]:
+    if not workspace_ids:
+        return []
+    return await (
+        Workspace.objects()
+        .where(
+            Workspace.id.is_in(workspace_ids),
+            Workspace.deleted_at.is_null(),
+        )
+        .run()
+    )
 
 
 async def create(user_id: int, values: dict[str, Any]) -> dict[str, Any]:

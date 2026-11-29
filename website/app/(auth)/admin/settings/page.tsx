@@ -22,15 +22,15 @@ import {
 } from "@/components/ui/dialog";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  useCurrentUser,
-  useUpdateProfileMutation,
-  useIntegrations,
-  useTaigaConnectMutation,
-  useInitiateIntegrationAuthMutation,
-  useDisconnectIntegrationMutation,
-  useDeleteWorkspaceMutation,
+  useGetCurrentUserQuery,
+  updateCurrentUserMutation,
+  useListIntegrationsQuery,
+  connectTaigaMutation,
+  initiateIntegrationAuthMutation,
+  disconnectIntegrationMutation,
+  deleteWorkspaceMutation,
 } from "@/lib/api/@tanstack/react-query.gen";
 import { StorageKeys } from "@/constants";
 import type { IntegrationResponse } from "@/lib/api/types.gen";
@@ -60,17 +60,17 @@ import { useTheme } from "@/components/landing/use-theme";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { data: user, isLoading } = useCurrentUser();
-  const updateProfile = useUpdateProfileMutation();
+  const { data: user, isLoading } = useGetCurrentUserQuery();
+  const updateProfile = useMutation(updateCurrentUserMutation());
   const queryClient = useQueryClient();
   const { preference, setThemePreference } = useTheme();
 
   const { data: integrationsData, isLoading: integrationsLoading, isError: integrationsError } =
-    useIntegrations();
-  const initiateAuth = useInitiateIntegrationAuthMutation();
-  const disconnectMutation = useDisconnectIntegrationMutation();
-  const taigaConnect = useTaigaConnectMutation();
-  const deleteWorkspace = useDeleteWorkspaceMutation();
+    useListIntegrationsQuery();
+  const initiateAuth = useMutation(initiateIntegrationAuthMutation());
+  const disconnectMutation = useMutation(disconnectIntegrationMutation());
+  const taigaConnect = useMutation(connectTaigaMutation());
+  const deleteWorkspace = useMutation(deleteWorkspaceMutation());
 
   const integrationsById = useMemo(() => {
     const map: Record<string, IntegrationResponse> = {};

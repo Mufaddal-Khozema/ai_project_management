@@ -13,6 +13,7 @@ from httpx_oauth.clients.microsoft import MicrosoftGraphOAuth2
 from httpx_oauth.oauth2 import BaseOAuth2, OAuth2RequestError, OAuth2Token
 
 from config import settings
+from lib.provider_cache import cache_key, get_or_load
 
 INTEGRATION_PROVIDERS = frozenset({"slack", "teams", "discord", "jira", "clickup", "taiga"})
 
@@ -542,6 +543,7 @@ async def list_discord_channels(
                         "id": str(channel_id),
                         "name": channel.get("name") or "",
                         "guild_id": guild_id,
+                        "guild_name": guild.get("name") or "",
                     }
                 )
     return channels
@@ -613,14 +615,17 @@ async def list_discord_members(access_token: str, bot_token: str | None) -> list
 
 async def get_jira_cloud_id(access_token: str) -> str | None:
     """Return the primary cloud_id from Atlassian's accessible resources."""
-    async with httpx.AsyncClient(headers={"Authorization": f"Bearer {access_token}"}) as http:
-        resp = await http.get("https://api.atlassian.com/oauth/token/accessible-resources")
-        if resp.status_code != 200:
-            return None
-        resources = resp.json()
-        if not resources:
-            return None
-        return resources[0].get("id")
+    async def load_cloud_id() -> str | None:
+        async with httpx.AsyncClient(headers={"Authorization": f"Bearer {access_token}"}) as http:
+            resp = await http.get("https://api.atlassian.com/oauth/token/accessible-resources")
+            if resp.status_code != 200:
+                return None
+            resources = resp.json()
+            if not resources:
+                return None
+            return resources[0].get("id")
+
+    return await get_or_load(cache_key(0, "jira", access_token, "cloud-id"), load_cloud_id)
 
 
 async def list_jira_projects(access_token: str) -> list[dict[str, Any]]:
@@ -669,6 +674,18 @@ async def list_jira_project_members(access_token: str, project_id: str) -> list[
         ]
 
 
+async def get_slack_team_name(access_token: str) -> str | None:
+    """Return the workspace/team name the Slack token belongs to."""
+    async with httpx.AsyncClient(headers={"Authorization": f"Bearer {access_token}"}) as http:
+        resp = await http.get("https://slack.com/api/auth.test")
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        if not data.get("ok"):
+            return None
+        return data.get("team")
+
+
 async def list_slack_channels(access_token: str) -> list[dict[str, Any]]:
     """Return public and private channels accessible to the Slack token."""
     async with httpx.AsyncClient(headers={"Authorization": f"Bearer {access_token}"}) as http:
@@ -681,11 +698,13 @@ async def list_slack_channels(access_token: str) -> list[dict[str, Any]]:
         data = resp.json()
         if not data.get("ok"):
             return []
+        team_name = await get_slack_team_name(access_token) or ""
         return [
             {
                 "id": str(c.get("id")),
                 "name": c.get("name") or "",
                 "guild_id": str(c.get("context_team_id") or ""),
+                "guild_name": team_name,
             }
             for c in data.get("channels", [])
             if c.get("id")
@@ -724,24 +743,27 @@ async def list_slack_channel_members(access_token: str, channel_id: str) -> list
         if not member_ids:
             return []
 
-        users_resp = await http.get(
-            "https://slack.com/api/users.list",
-            params={"limit": 200},
-        )
-        if users_resp.status_code != 200:
-            return [
-                {"id": mid, "name": mid, "username": mid, "email": "", "avatar": ""}
-                for mid in member_ids
-            ]
-        users_data = users_resp.json()
-        if not users_data.get("ok"):
+        async def load_users() -> list[dict[str, Any]] | None:
+            users_resp = await http.get(
+                "https://slack.com/api/users.list",
+                params={"limit": 200},
+            )
+            if users_resp.status_code != 200:
+                return None
+            users_data = users_resp.json()
+            if not users_data.get("ok"):
+                return None
+            return users_data.get("members", [])
+
+        users = await get_or_load(cache_key(0, "slack", access_token, "users"), load_users)
+        if users is None:
             return [
                 {"id": mid, "name": mid, "username": mid, "email": "", "avatar": ""}
                 for mid in member_ids
             ]
 
         members: list[dict[str, Any]] = []
-        for user in users_data.get("members", []):
+        for user in users:
             uid = user.get("id")
             if uid in member_ids and not user.get("is_bot") and not user.get("deleted"):
                 profile = user.get("profile") or {}

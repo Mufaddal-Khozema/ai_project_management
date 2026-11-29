@@ -16,7 +16,7 @@ from repositories import (
     user_repo,
     workspace_repo,
 )
-from schemas.project import UpsertProjectRequest
+from schemas.project import ProjectResponse, UpsertProjectRequest
 
 logger = structlog.get_logger(__name__)
 
@@ -126,6 +126,7 @@ async def save_mapping(
     project_id: str,
     comm_provider: str,
     channel_id: str,
+    project_name_override: str | None = None,
     active: bool = True,
 ) -> dict[str, Any]:
     """Validate a channel → project pair against the connected providers and store it."""
@@ -150,9 +151,10 @@ async def save_mapping(
             detail="This channel is already being used in another workspace.",
         )
 
-    project_name, project_slug = await _resolve_project(
+    resolved_project_name, project_slug = await _resolve_project(
         workspace_id, pm_provider, project_id
     )
+    project_name = project_name_override or resolved_project_name
     guild_id = await _resolve_guild(workspace_id, comm_provider, channel_id)
 
     row = await project_repo.upsert(
@@ -177,26 +179,26 @@ async def save_mapping(
 
 
 async def upsert_mapping(
-    email: str, data: UpsertProjectRequest
-) -> dict[str, Any]:
-    workspace_id = await _workspace_id_for_user(email)
-    return await save_mapping(
+    data: UpsertProjectRequest, workspace_id: int
+) -> ProjectResponse:
+    row = await save_mapping(
         workspace_id=workspace_id,
         pm_provider=data.pm_provider,
         project_id=data.project_id,
+        project_name_override=data.project_name,
         comm_provider=data.comm_provider,
         channel_id=data.channel_id,
         active=data.active,
     )
+    return ProjectResponse(**row)
 
 
-async def list_mappings(email: str) -> list[dict[str, Any]]:
-    workspace_id = await _workspace_id_for_user(email)
-    return await project_repo.list_by_workspace(workspace_id)
+async def list_mappings(workspace_id: int) -> list[ProjectResponse]:
+    rows = await project_repo.list_by_workspace(workspace_id)
+    return [ProjectResponse(**row) for row in rows]
 
 
-async def delete_mapping(email: str, uuid: str) -> None:
-    workspace_id = await _workspace_id_for_user(email)
+async def delete_mapping(uuid: str, workspace_id: int) -> None:
     deleted = await project_repo.delete_by_uuid(workspace_id, uuid)
     if not deleted:
         raise HTTPException(status_code=404, detail="Mapping not found")

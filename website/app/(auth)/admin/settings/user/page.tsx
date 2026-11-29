@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
-import { useCurrentUser, useUpdateProfileMutation } from "@/lib/api/@tanstack/react-query.gen";
+import { useMutation } from "@tanstack/react-query";
+import { useGetCurrentUserQuery, updateCurrentUserMutation } from "@/lib/api/@tanstack/react-query.gen";
 import {
   UserCircle,
   Bell,
@@ -26,8 +27,8 @@ import {
 import { useTheme } from "@/components/landing/use-theme";
 
 export default function UserSettingsPage() {
-  const { data: user, isLoading } = useCurrentUser();
-  const updateProfile = useUpdateProfileMutation();
+  const { data: user, isLoading } = useGetCurrentUserQuery();
+  const updateProfile = useMutation(updateCurrentUserMutation());
   const { preference, setThemePreference } = useTheme();
 
   const [displayName, setDisplayName] = useState("");

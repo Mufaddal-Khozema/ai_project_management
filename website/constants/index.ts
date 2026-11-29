@@ -6,4 +6,5 @@ export const StorageKeys = {
   TOKEN: "token",
   SELECTED_PLAN: "selectedPlan",
   THEME: "ct",
+  WORKSPACE_ID: "workspace_id",
 } as const;

@@ -116,6 +116,14 @@ class WorkspaceMember(Table, tablename="workspace_members", db=DB):
     )
     role = Varchar(length=50, null=False, default="member")
     status = Varchar(length=50, null=False, default="pending")
+    invited_by = ForeignKey(
+        references=User,
+        null=True,
+        on_delete=OnDelete.set_null,
+        on_update=OnUpdate.no_action,
+    )
+    expires_at = Timestamp(null=True, default=None)
+    accepted_at = Timestamp(null=True, default=None)
     deleted_at = Timestamp(null=True, default=None)
     created_on = Timestamp(null=False, default=TimestampNow())
     updated_on = Timestamp(null=False, default=TimestampNow())

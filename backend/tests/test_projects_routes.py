@@ -5,9 +5,12 @@ from litestar.testing import TestClient
 
 import main as main_module
 from lib.auth import jwt_auth
+from lib.tables import Workspace
+from schemas.project import ProjectResponse
 from services import projects as project_service
 
 TEST_UUID = "123e4567-e89b-12d3-a456-426614174000"
+TEST_WS_UUID = "987e6543-e89b-12d3-a456-426614174000"
 
 
 def _auth_headers():
@@ -15,7 +18,7 @@ def _auth_headers():
         identifier="test@example.com",
         token_expiration=timedelta(minutes=15),
     )
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {token}", "X-Workspace-Id": TEST_WS_UUID}
 
 
 def _row(**overrides):
@@ -40,14 +43,25 @@ def _row(**overrides):
 def client(monkeypatch):
     monkeypatch.setattr(main_module, "create_all_tables", lambda: None)
     monkeypatch.setattr(main_module, "start_background_tasks", lambda app: None)
+
+    async def fake_find_by_uuid(ws_uuid):
+        return Workspace(id=1, uuid=ws_uuid, user_id=1, company_name="Test Co")
+
+    async def fake_find_by_email(email):
+        return {"id": 1, "email": email}
+
+    from repositories import workspace_repo, user_repo
+    monkeypatch.setattr(workspace_repo, "find_by_uuid", fake_find_by_uuid)
+    monkeypatch.setattr(user_repo, "find_by_email", fake_find_by_email)
+
     app = main_module.create_app()
     with TestClient(app) as test_client:
         yield test_client
 
 
 def test_list_projects_returns_mappings(client, monkeypatch):
-    async def fake_list(email):
-        return [_row()]
+    async def fake_list(workspace_id):
+        return [ProjectResponse(**_row())]
 
     monkeypatch.setattr(project_service, "list_mappings", fake_list)
     r = client.get("/api/projects", headers=_auth_headers())
@@ -59,8 +73,8 @@ def test_list_projects_returns_mappings(client, monkeypatch):
 
 
 def test_upsert_project_returns_mapping(client, monkeypatch):
-    async def fake_upsert(email, data):
-        return _row(project_id=data.project_id, channel_id=data.channel_id)
+    async def fake_upsert(data, workspace_id):
+        return ProjectResponse(**_row(project_id=data.project_id, channel_id=data.channel_id))
 
     monkeypatch.setattr(project_service, "upsert_mapping", fake_upsert)
     r = client.put(
@@ -87,7 +101,7 @@ def test_upsert_project_validates_body(client):
 
 
 def test_delete_project_returns_message(client, monkeypatch):
-    async def fake_delete(email, uuid):
+    async def fake_delete(uuid, workspace_id):
         return None
 
     monkeypatch.setattr(project_service, "delete_mapping", fake_delete)

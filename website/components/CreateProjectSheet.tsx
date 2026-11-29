@@ -1,25 +1,50 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
-  SheetDescription,
+  SheetClose,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import {
-  useIntegrations,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  useListIntegrationsQuery,
   listProjectsOptions,
   listChannelsOptions,
   listProjectsQueryKey,
 } from "@/lib/api/@tanstack/react-query.gen";
 import { client } from "@/lib/api/client.gen";
-import { Check, Loader2, Sparkles, AlertCircle } from "lucide-react";
+import { Check, Loader2, X, AlertCircle } from "lucide-react";
+import { integrationProviderById } from "@/lib/integrations";
+
+function ProviderIcon({ provider }: { provider: string }) {
+  const meta = integrationProviderById[provider];
+  return meta?.logo ? (
+    <img
+      src={meta.logo}
+      alt=""
+      aria-hidden="true"
+      className="size-4 shrink-0 object-contain"
+    />
+  ) : (
+    <span className="grid size-4 shrink-0 place-items-center text-[9px] font-bold uppercase text-ink-muted" aria-hidden="true">
+      {provider.slice(0, 1)}
+    </span>
+  );
+}
 
 export interface UpsertProjectInput {
+  project_name?: string;
   pm_provider: "jira" | "taiga";
   project_id: string;
   comm_provider: "slack" | "discord";
@@ -32,6 +57,7 @@ export interface ProjectMappingItem {
   pm_provider: string;
   project_id: string;
   project_name?: string | null;
+  project_slug?: string | null;
   comm_provider: string;
   channel_id: string;
   active: boolean;
@@ -41,12 +67,28 @@ interface CreateProjectSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (projectName: string, channelName: string) => void;
+  prefill?: ProjectPrefill | null;
+  editProject?: {
+    id: string;
+    name?: string;
+    pm_provider?: "jira" | "taiga";
+  } | null;
+}
+
+export interface ProjectPrefill {
+  name?: string;
+  pm_provider?: "jira" | "taiga";
+  project_id?: string;
+  comm_provider?: "slack" | "discord";
+  channel_id?: string;
 }
 
 export function CreateProjectSheet({
   open,
   onOpenChange,
   onCreated,
+  prefill,
+  editProject,
 }: CreateProjectSheetProps) {
   const queryClient = useQueryClient();
 
@@ -55,20 +97,14 @@ export function CreateProjectSheet({
   const [commProvider, setCommProvider] = useState<"slack" | "discord">("slack");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedProjectName, setSelectedProjectName] = useState<string>("");
+  const [projectName, setProjectName] = useState<string>("");
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [selectedChannelName, setSelectedChannelName] = useState<string>("");
   const [activeSync, setActiveSync] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Drag wire state
-  const boardRef = useRef<HTMLDivElement>(null);
-  const pjRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const chRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const [wirePath, setWirePath] = useState<string | null>(null);
-  const [dragWire, setDragWire] = useState<{ start: [number, number]; current: [number, number] } | null>(null);
-
   // Integrations query
-  const { data: integrationsData } = useIntegrations();
+  const { data: integrationsData } = useListIntegrationsQuery();
 
   const connectedProviders = useMemo(() => {
     const connected = (integrationsData?.integrations ?? []).filter(
@@ -89,110 +125,120 @@ export function CreateProjectSheet({
     enabled: open,
   });
 
-  const existingProjectIds = useMemo(() => {
+  const existingProjectKeys = useMemo(() => {
     const list = Array.isArray(mappingsData) ? mappingsData : [];
     return new Set(
       list
-        .filter((m) => m.pm_provider === pmProvider)
-        .map((m) => m.project_id)
+        .filter((m) => m.project_id !== editProject?.id)
+        .map((m) => `${m.pm_provider}:${m.project_id}`)
     );
-  }, [mappingsData, pmProvider]);
+  }, [mappingsData, editProject]);
 
-  // Projects from PM Provider
-  const {
-    data: projectsData,
-    isLoading: isProjectsLoading,
-    isError: isProjectsError,
-  } = useQuery({
-    ...listProjectsOptions({
-      path: { provider: pmProvider },
-    }),
-    enabled: open && connectedProviders.has(pmProvider),
+  // Load both provider catalogs so each side has one consolidated dropdown.
+  const jiraProjectsQuery = useQuery({
+    ...listProjectsOptions({ path: { provider: "jira" } }),
+    enabled: open && connectedProviders.has("jira"),
+  });
+  const taigaProjectsQuery = useQuery({
+    ...listProjectsOptions({ path: { provider: "taiga" } }),
+    enabled: open && connectedProviders.has("taiga"),
+  });
+  const slackChannelsQuery = useQuery({
+    ...listChannelsOptions({ path: { provider: "slack" } }),
+    enabled: open && connectedProviders.has("slack"),
+  });
+  const discordChannelsQuery = useQuery({
+    ...listChannelsOptions({ path: { provider: "discord" } }),
+    enabled: open && connectedProviders.has("discord"),
   });
 
-  // Channels from Comm Provider
-  const {
-    data: channelsData,
-    isLoading: isChannelsLoading,
-    isError: isChannelsError,
-  } = useQuery({
-    ...listChannelsOptions({
-      path: { provider: commProvider },
-    }),
-    enabled: open && connectedProviders.has(commProvider),
-  });
-
-  const projectsList = useMemo(() => projectsData?.scopes ?? [], [projectsData?.scopes]);
-  const channelsList = useMemo(() => channelsData?.scopes ?? [], [channelsData?.scopes]);
+  const projectsList = useMemo(
+    () => [
+      ...(jiraProjectsQuery.data?.scopes ?? []).map((project) => ({ ...project, provider: "jira" as const })),
+      ...(taigaProjectsQuery.data?.scopes ?? []).map((project) => ({ ...project, provider: "taiga" as const })),
+    ],
+    [jiraProjectsQuery.data?.scopes, taigaProjectsQuery.data?.scopes],
+  );
+  const channelsList = useMemo(
+    () => [
+      ...(slackChannelsQuery.data?.scopes ?? []).map((channel) => ({ ...channel, provider: "slack" as const })),
+      ...(discordChannelsQuery.data?.scopes ?? []).map((channel) => ({ ...channel, provider: "discord" as const })),
+    ],
+    [slackChannelsQuery.data?.scopes, discordChannelsQuery.data?.scopes],
+  );
+  const isProjectsLoading = jiraProjectsQuery.isLoading || taigaProjectsQuery.isLoading;
+  const isChannelsLoading = slackChannelsQuery.isLoading || discordChannelsQuery.isLoading;
+  const isProjectsError = jiraProjectsQuery.isError || taigaProjectsQuery.isError;
+  const isChannelsError = slackChannelsQuery.isError || discordChannelsQuery.isError;
 
   // Reset or initialize on open
   useEffect(() => {
     if (open) {
       setErrorMsg(null);
-      if (connectedProviders.has("taiga") && !connectedProviders.has("jira")) {
-        setPmProvider("taiga");
-      }
-      if (connectedProviders.has("discord") && !connectedProviders.has("slack")) {
-        setCommProvider("discord");
+      if (prefill) {
+        if (prefill.pm_provider) setPmProvider(prefill.pm_provider);
+        if (prefill.comm_provider) setCommProvider(prefill.comm_provider);
+        setSelectedProjectId(prefill.project_id ?? null);
+        setSelectedProjectName("");
+        setProjectName(prefill.name ?? "");
+        setSelectedChannelId(prefill.channel_id ?? null);
+        setSelectedChannelName("");
+        setActiveSync(true);
+      } else if (editProject) {
+        if (editProject.pm_provider) {
+          setPmProvider(editProject.pm_provider);
+        }
+        setSelectedProjectId(editProject.id);
+        setSelectedProjectName("");
+        setProjectName(editProject.name || "");
+
+        // Find existing mapping if present
+        const existing = (mappingsData || []).find(
+          (m) => m.project_id === editProject.id || (editProject.pm_provider && m.pm_provider === editProject.pm_provider && m.project_id === editProject.id)
+        );
+        if (existing) {
+          if (existing.comm_provider === "slack" || existing.comm_provider === "discord") {
+            setCommProvider(existing.comm_provider);
+          }
+          setSelectedChannelId(existing.channel_id);
+          setActiveSync(existing.active);
+        }
+      } else {
+        if (connectedProviders.has("taiga") && !connectedProviders.has("jira")) {
+          setPmProvider("taiga");
+        }
+        if (connectedProviders.has("discord") && !connectedProviders.has("slack")) {
+          setCommProvider("discord");
+        }
       }
     } else {
       setSelectedProjectId(null);
       setSelectedProjectName("");
+      setProjectName("");
       setSelectedChannelId(null);
       setSelectedChannelName("");
-      setWirePath(null);
-      setDragWire(null);
     }
-  }, [open, connectedProviders]);
+  }, [open, connectedProviders, editProject, mappingsData, prefill]);
 
-  // Reset selected project when pm provider changes
-  const handlePmChange = (provider: "jira" | "taiga") => {
-    setPmProvider(provider);
-    setSelectedProjectId(null);
-    setSelectedProjectName("");
-    setErrorMsg(null);
-  };
-
-  // Reset selected channel when comm provider changes
-  const handleCommChange = (provider: "slack" | "discord") => {
-    setCommProvider(provider);
-    setSelectedChannelId(null);
-    setSelectedChannelName("");
-    setErrorMsg(null);
-  };
-
-  // Calculate SVG Wire between selected project socket and channel socket
-  const updateWire = () => {
-    if (!selectedProjectId || !selectedChannelId || !boardRef.current) {
-      setWirePath(null);
-      return;
-    }
-    const pjEl = pjRefs.current.get(selectedProjectId);
-    const chEl = chRefs.current.get(selectedChannelId);
-    if (!pjEl || !chEl) {
-      setWirePath(null);
-      return;
-    }
-
-    const boardRect = boardRef.current.getBoundingClientRect();
-    const pjSock = pjEl.querySelector(".socket-dot");
-    const chSock = chEl.querySelector(".socket-dot");
-
-    const pjRect = (pjSock || pjEl).getBoundingClientRect();
-    const chRect = (chSock || chEl).getBoundingClientRect();
-
-    const x1 = pjRect.left + pjRect.width / 2 - boardRect.left;
-    const y1 = pjRect.top + pjRect.height / 2 - boardRect.top;
-    const x2 = chRect.left + chRect.width / 2 - boardRect.left;
-    const y2 = chRect.top + chRect.height / 2 - boardRect.top;
-
-    const dx = Math.abs(x2 - x1) * 0.5;
-    setWirePath(`M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
-  };
-
+  // Sync channel name once channelsList loads or selectedChannelId changes
   useEffect(() => {
-    updateWire();
-  }, [selectedProjectId, selectedChannelId, projectsList, channelsList]);
+    if (selectedChannelId && channelsList.length > 0) {
+      const ch = channelsList.find((c) => c.provider === commProvider && c.id === selectedChannelId);
+      if (ch) {
+        setSelectedChannelName(ch.name);
+      }
+    }
+  }, [selectedChannelId, commProvider, channelsList]);
+
+  // Sync project name once projectsList loads or selectedProjectId changes
+  useEffect(() => {
+    if (selectedProjectId && projectsList.length > 0) {
+      const pj = projectsList.find((p) => p.provider === pmProvider && p.id === selectedProjectId);
+      if (pj) {
+        setSelectedProjectName(pj.name);
+      }
+    }
+  }, [selectedProjectId, pmProvider, projectsList]);
 
   // Mutation to save project mapping directly to Litestar backend
   const upsertMutation = useMutation({
@@ -211,7 +257,7 @@ export function CreateProjectSheet({
         queryKey: listProjectsQueryKey({ path: { provider: pmProvider } }),
       });
       if (onCreated) {
-        onCreated(selectedProjectName || data?.project_name || "Project", selectedChannelName || "Channel");
+        onCreated(projectName.trim() || data?.project_name || selectedProjectName || "Project", selectedChannelName || "Channel");
       }
       onOpenChange(false);
     },
@@ -225,6 +271,7 @@ export function CreateProjectSheet({
     if (!selectedProjectId || !selectedChannelId) return;
     setErrorMsg(null);
     upsertMutation.mutate({
+      project_name: projectName.trim() || undefined,
       pm_provider: pmProvider,
       project_id: selectedProjectId,
       comm_provider: commProvider,
@@ -233,174 +280,102 @@ export function CreateProjectSheet({
     });
   };
 
-  // Drag wiring support
-  const handlePointerDownProject = (id: string, name: string, e: React.PointerEvent) => {
-    if (existingProjectIds.has(id)) return;
-    setSelectedProjectId(id);
-    setSelectedProjectName(name);
-
-    if (!boardRef.current) return;
-    const boardRect = boardRef.current.getBoundingClientRect();
-    const pjEl = pjRefs.current.get(id);
-    const sock = pjEl?.querySelector(".socket-dot") || pjEl;
-    if (!sock) return;
-    const sockRect = sock.getBoundingClientRect();
-
-    const startX = sockRect.left + sockRect.width / 2 - boardRect.left;
-    const startY = sockRect.top + sockRect.height / 2 - boardRect.top;
-    const currX = e.clientX - boardRect.left;
-    const currY = e.clientY - boardRect.top;
-
-    setDragWire({ start: [startX, startY], current: [currX, currY] });
-
-    const handlePointerMove = (ev: PointerEvent) => {
-      if (!boardRef.current) return;
-      const bRect = boardRef.current.getBoundingClientRect();
-      setDragWire((prev) =>
-        prev
-          ? {
-              start: prev.start,
-              current: [ev.clientX - bRect.left, ev.clientY - bRect.top],
-            }
-          : null
-      );
-    };
-
-    const handlePointerUp = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      setDragWire(null);
-
-      // Check drop target under pointer
-      const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-channel-id]") as HTMLElement | null;
-      if (target) {
-        const cId = target.dataset.channelId;
-        const cName = target.dataset.channelName || "";
-        if (cId) {
-          setSelectedChannelId(cId);
-          setSelectedChannelName(cName);
-        }
-      }
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp);
-  };
-
-  const payloadPreview = {
-    pm_provider: pmProvider,
-    project_id: selectedProjectId ?? "...",
-    comm_provider: commProvider,
-    channel_id: selectedChannelId ?? "...",
-    active: activeSync,
-  };
-
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-xl md:max-w-2xl lg:max-w-3xl flex flex-col p-6 sm:p-8 bg-canvas text-ink overflow-y-auto"
+        showCloseButton={false}
+        className="w-full rounded-[28px] bg-canvas p-6 text-ink sm:max-w-xl sm:rounded-l-[32px] sm:rounded-r-none sm:p-8"
       >
-        <SheetHeader className="p-0 space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="size-10 rounded-2xl bg-gradient-to-tr from-[#7352f0] to-[#3f6df0] text-white flex items-center justify-center shadow-soft">
-              <Sparkles className="size-5" />
-            </div>
-            <div>
-              <SheetTitle className="text-xl font-bold tracking-tight text-ink font-display">
-                Plug in a project
-              </SheetTitle>
-              <SheetDescription className="text-xs text-ink-muted">
-                Wire an active project from Jira or Taiga directly to your Slack or Discord channel.
-              </SheetDescription>
+        <SheetHeader className="p-0">
+          <div className="flex items-center justify-between gap-3">
+            <SheetTitle className="text-xl font-bold tracking-tight text-ink font-display">
+              Create project
+            </SheetTitle>
+            <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              className="shrink-0"
+              disabled={!selectedProjectId || !selectedChannelId || upsertMutation.isPending}
+              onClick={handleSave}
+            >
+              {upsertMutation.isPending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin mr-2" />
+                  Creating…
+                </>
+              ) : (
+                <>
+                  <Check className="size-4 mr-1.5" />
+                  Create project
+                </>
+              )}
+            </Button>
+              <SheetClose
+                aria-label="Close"
+                className="grid size-10 place-items-center rounded-full text-ink-muted transition hover:bg-hairline hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="size-5" />
+              </SheetClose>
             </div>
           </div>
         </SheetHeader>
 
+        <div className="mt-4 grid grid-cols-1 items-center gap-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="project-name"
+              className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
+            >
+              Project name
+            </label>
+            <input
+              id="project-name"
+              value={projectName}
+              onChange={(event) => setProjectName(event.target.value)}
+              placeholder="Give this connection a name"
+              className="h-10 w-full rounded-2xl border border-hairline bg-canvas px-4 text-sm font-semibold text-ink shadow-press outline-none transition placeholder:font-normal placeholder:text-ink-muted focus:border-[#7352f0] focus:ring-2 focus:ring-[#7352f0]/15"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              Status
+            </span>
+            <div className="flex justify-start">
+              <div className="flex rounded-full bg-canvas p-0.5 shadow-press" role="group" aria-label="Connection status">
+              <button
+                type="button"
+                aria-pressed={activeSync}
+                onClick={() => setActiveSync(true)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  activeSync ? "bg-[var(--color-success)] text-white shadow-soft" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                Active
+              </button>
+              <button
+                type="button"
+                aria-pressed={!activeSync}
+                onClick={() => setActiveSync(false)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  !activeSync ? "bg-canvas text-ink shadow-soft" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                Inactive
+              </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Board */}
-        <div
-          ref={boardRef}
-          className="relative mt-6 rounded-3xl p-5 bg-canvas shadow-press border border-hairline select-none"
-        >
-          {/* Dynamic SVG Wires */}
-          <svg
-            className="absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="wireGradient" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#ff5fa2" />
-                <stop offset="50%" stopColor="#8b5cf6" />
-                <stop offset="100%" stopColor="#4f7cff" />
-              </linearGradient>
-            </defs>
+        <div className="grid grid-cols-1 gap-3">
+            {/* Project (Left) */}
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Project</h3>
 
-            {/* Confirmed Wire */}
-            {wirePath && (
-              <path
-                d={wirePath}
-                fill="none"
-                stroke="url(#wireGradient)"
-                strokeWidth="4"
-                strokeLinecap="round"
-                className="drop-shadow-md animate-in fade-in duration-300"
-              />
-            )}
-
-            {/* Dragging Wire */}
-            {dragWire && (
-              <path
-                d={`M ${dragWire.start[0]} ${dragWire.start[1]} C ${
-                  dragWire.start[0] + 60
-                } ${dragWire.start[1]}, ${dragWire.current[0] - 60} ${
-                  dragWire.current[1]
-                }, ${dragWire.current[0]} ${dragWire.current[1]}`}
-                fill="none"
-                stroke="url(#wireGradient)"
-                strokeWidth="4"
-                strokeDasharray="4 6"
-                strokeLinecap="round"
-                className="opacity-80"
-              />
-            )}
-          </svg>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-0">
-            {/* Project Source (Left) */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-ink">Project source</h3>
-                <div className="flex rounded-full bg-canvas p-0.5 shadow-press">
-                  <button
-                    type="button"
-                    onClick={() => handlePmChange("jira")}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
-                      pmProvider === "jira"
-                        ? "bg-gradient-to-r from-[#7352f0] to-[#3f6df0] text-white shadow-soft"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    Jira
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePmChange("taiga")}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
-                      pmProvider === "taiga"
-                        ? "bg-gradient-to-r from-[#7352f0] to-[#3f6df0] text-white shadow-soft"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    Taiga
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-[11px] font-mono text-ink-muted">
-                GET /api/integrations/{pmProvider}/projects
-              </div>
-
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-2">
                 {isProjectsLoading ? (
                   <div className="space-y-2">
                     {[1, 2, 3].map((i) => (
@@ -410,10 +385,10 @@ export function CreateProjectSheet({
                       />
                     ))}
                   </div>
-                ) : !connectedProviders.has(pmProvider) ? (
-                  <div className="p-4 rounded-2xl bg-canvas shadow-press text-center space-y-2">
+                ) : connectedProviders.size === 0 ? (
+                  <div className="p-4 rounded-xl border border-hairline text-center space-y-2">
                     <p className="text-xs text-ink-muted">
-                      {pmProvider === "jira" ? "Jira" : "Taiga"} is not connected yet.
+                      Connect Jira or Taiga to choose a project.
                     </p>
                     <a
                       href="/admin/settings"
@@ -423,103 +398,65 @@ export function CreateProjectSheet({
                     </a>
                   </div>
                 ) : isProjectsError ? (
-                  <div className="p-4 rounded-2xl bg-canvas shadow-press text-center text-xs text-[var(--color-danger)]">
-                    Failed to fetch projects from {pmProvider}.
+                  <div className="p-4 rounded-xl border border-hairline text-center text-xs text-[var(--color-danger)]">
+                    Failed to fetch projects.
                   </div>
                 ) : projectsList.length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-canvas shadow-press text-center text-xs text-ink-muted">
-                    No projects found on this {pmProvider} workspace.
+                  <div className="p-4 rounded-xl border border-hairline text-center text-xs text-ink-muted">
+                    No projects found.
                   </div>
                 ) : (
-                  projectsList.map((p) => {
-                    const isAlreadyPlugged = existingProjectIds.has(p.id);
-                    const isSelected = selectedProjectId === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        ref={(el) => {
-                          if (el) pjRefs.current.set(p.id, el);
-                          else pjRefs.current.delete(p.id);
-                        }}
-                        type="button"
-                        disabled={isAlreadyPlugged}
-                        onPointerDown={(e) => handlePointerDownProject(p.id, p.name, e)}
-                        onClick={() => {
-                          if (!isAlreadyPlugged) {
-                            setSelectedProjectId(isSelected ? null : p.id);
-                            setSelectedProjectName(isSelected ? "" : p.name);
-                          }
-                        }}
-                        className={`w-full text-left flex items-center justify-between p-3 rounded-2xl transition duration-150 cursor-grab active:cursor-grabbing ${
-                          isAlreadyPlugged
-                            ? "opacity-50 cursor-not-allowed bg-canvas shadow-press"
-                            : isSelected
-                            ? "bg-canvas shadow-press ring-2 ring-[#7352f0]"
-                            : "bg-canvas shadow-soft hover:shadow-press"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="size-6 rounded-full bg-gradient-to-r from-[#7352f0] to-[#3f6df0] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                            {pmProvider === "jira" ? "J" : "T"}
-                          </span>
-                          <div className="truncate">
-                            <p className="text-xs font-bold text-ink truncate">
-                              {p.name}
-                            </p>
-                            <p className="text-[10px] text-ink-muted">
-                              {isAlreadyPlugged ? "Already plugged in" : `id: ${p.id}`}
-                            </p>
-                          </div>
-                        </div>
-                        <span
-                          className={`socket-dot size-5 rounded-full shrink-0 border-2 transition ${
-                            isSelected
-                              ? "bg-gradient-to-tr from-[#ff5fa2] to-[#7352f0] border-transparent shadow-sm"
-                              : "border-hairline bg-canvas shadow-press"
-                          }`}
-                        />
-                      </button>
-                    );
-                  })
+                  <>
+                    <Select
+                      value={selectedProjectId ? `${pmProvider}:${selectedProjectId}` : ""}
+                      onValueChange={(value) => {
+                        const [provider, ...idParts] = (value ?? "").split(":");
+                        const id = idParts.join(":");
+                        const project = projectsList.find((item) => item.provider === provider && item.id === id);
+                        setPmProvider(provider as "jira" | "taiga");
+                        setSelectedProjectId(id || null);
+                        setSelectedProjectName(project?.name ?? "");
+                      }}
+                    >
+                      <SelectTrigger className="h-10 w-full rounded-xl border border-hairline bg-canvas py-2">
+                        <SelectValue placeholder="Select a project…">
+                          {selectedProjectName ? (
+                            <div className="flex min-w-0 items-center gap-2 text-left">
+                              <ProviderIcon provider={pmProvider} />
+                              <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-ink">{selectedProjectName}</p>
+                              </div>
+                            </div>
+                          ) : null}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="w-[var(--anchor-width)]">
+                        {projectsList.map((project) => {
+                          const alreadyPlugged = existingProjectKeys.has(`${project.provider}:${project.id}`);
+                          return (
+                            <SelectItem key={`${project.provider}:${project.id}`} value={`${project.provider}:${project.id}`} disabled={alreadyPlugged}>
+                              <div className="flex min-w-0 items-center gap-2 text-left">
+                                <ProviderIcon provider={project.provider} />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold">{project.name}</p>
+                                  <p className="text-xs text-ink-muted">{project.id}</p>
+                                </div>
+                              </div>
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </>
                 )}
               </div>
             </div>
 
-            {/* Chat Channel (Right) */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-ink">Chat channel</h3>
-                <div className="flex rounded-full bg-canvas p-0.5 shadow-press">
-                  <button
-                    type="button"
-                    onClick={() => handleCommChange("slack")}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
-                      commProvider === "slack"
-                        ? "bg-gradient-to-r from-[#7352f0] to-[#3f6df0] text-white shadow-soft"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    Slack
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCommChange("discord")}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold transition ${
-                      commProvider === "discord"
-                        ? "bg-gradient-to-r from-[#7352f0] to-[#3f6df0] text-white shadow-soft"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    Discord
-                  </button>
-                </div>
-              </div>
+            {/* Channel (Right) */}
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Channel</h3>
 
-              <div className="text-[11px] text-ink-muted">
-                Alerts, sprint progress and health updates land here.
-              </div>
-
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-2">
                 {isChannelsLoading ? (
                   <div className="space-y-2">
                     {[1, 2, 3].map((i) => (
@@ -529,10 +466,10 @@ export function CreateProjectSheet({
                       />
                     ))}
                   </div>
-                ) : !connectedProviders.has(commProvider) ? (
-                  <div className="p-4 rounded-2xl bg-canvas shadow-press text-center space-y-2">
+                ) : connectedProviders.size === 0 ? (
+                  <div className="p-4 rounded-xl border border-hairline text-center space-y-2">
                     <p className="text-xs text-ink-muted">
-                      {commProvider === "slack" ? "Slack" : "Discord"} is not connected yet.
+                      Connect Slack or Discord to choose a channel.
                     </p>
                     <a
                       href="/admin/settings"
@@ -542,78 +479,58 @@ export function CreateProjectSheet({
                     </a>
                   </div>
                 ) : isChannelsError ? (
-                  <div className="p-4 rounded-2xl bg-canvas shadow-press text-center text-xs text-[var(--color-danger)]">
-                    Failed to fetch channels from {commProvider}.
+                  <div className="p-4 rounded-xl border border-hairline text-center text-xs text-[var(--color-danger)]">
+                    Failed to fetch channels.
                   </div>
                 ) : channelsList.length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-canvas shadow-press text-center text-xs text-ink-muted">
-                    No channels found on this {commProvider} workspace.
+                  <div className="p-4 rounded-xl border border-hairline text-center text-xs text-ink-muted">
+                    No channels found.
                   </div>
                 ) : (
-                  channelsList.map((c) => {
-                    const isSelected = selectedChannelId === c.id;
-                    return (
-                      <button
-                        key={c.id}
-                        ref={(el) => {
-                          if (el) chRefs.current.set(c.id, el);
-                          else chRefs.current.delete(c.id);
-                        }}
-                        type="button"
-                        data-channel-id={c.id}
-                        data-channel-name={c.name}
-                        onClick={() => {
-                          setSelectedChannelId(isSelected ? null : c.id);
-                          setSelectedChannelName(isSelected ? "" : c.name);
-                        }}
-                        className={`w-full text-left flex items-center justify-between p-3 rounded-2xl transition duration-150 ${
-                          isSelected
-                            ? "bg-canvas shadow-press ring-2 ring-[#4f7cff]"
-                            : "bg-canvas shadow-soft hover:shadow-press"
-                        }`}
-                      >
-                        <span
-                          className={`socket-dot size-5 rounded-full shrink-0 border-2 transition mr-2.5 ${
-                            isSelected
-                              ? "bg-gradient-to-tr from-[#8b5cf6] to-[#4f7cff] border-transparent shadow-sm"
-                              : "border-hairline bg-canvas shadow-press"
-                          }`}
-                        />
-                        <div className="flex-1 truncate">
-                          <p className="text-xs font-bold text-ink truncate">
-                            {c.name.startsWith("#") ? c.name : `#${c.name}`}
-                          </p>
-                          <p className="text-[10px] text-ink-muted truncate">
-                            id: {c.id}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })
+                  <>
+                    <Select
+                      value={selectedChannelId ? `${commProvider}:${selectedChannelId}` : ""}
+                      onValueChange={(value) => {
+                        const [provider, ...idParts] = (value ?? "").split(":");
+                        const id = idParts.join(":");
+                        const channel = channelsList.find((item) => item.provider === provider && item.id === id);
+                        setCommProvider(provider as "slack" | "discord");
+                        setSelectedChannelId(id || null);
+                        setSelectedChannelName(channel?.name ?? "");
+                      }}
+                    >
+                      <SelectTrigger className="h-10 w-full rounded-xl border border-hairline bg-canvas py-2">
+                        <SelectValue placeholder="Select a channel…">
+                          {selectedChannelName ? (
+                            <div className="flex min-w-0 items-center gap-2 text-left">
+                              <ProviderIcon provider={commProvider} />
+                              <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-ink">{selectedChannelName}</p>
+                              </div>
+                            </div>
+                          ) : null}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="w-[var(--anchor-width)]">
+                        {channelsList.map((channel) => (
+                          <SelectItem key={`${channel.provider}:${channel.id}`} value={`${channel.provider}:${channel.id}`}>
+                            <div className="flex min-w-0 items-center gap-2 text-left">
+                              <ProviderIcon provider={channel.provider} />
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold">
+                                  {channel.name.startsWith("#") ? channel.name : `#${channel.name}`}
+                                </p>
+                                <p className="text-xs text-ink-muted">{channel.id}</p>
+                              </div>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </>
                 )}
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Live helper status */}
-        <div className="mt-4 rounded-2xl bg-canvas shadow-press p-3 text-xs text-ink-muted flex items-center gap-2">
-          <div
-            className={`size-2 rounded-full shrink-0 ${
-              selectedProjectId && selectedChannelId
-                ? "bg-[var(--color-success)] animate-pulse"
-                : "bg-ink-muted"
-            }`}
-          />
-          <p className="truncate">
-            {selectedProjectId && selectedChannelId
-              ? `Wired "${selectedProjectName || selectedProjectId}" to "${
-                  selectedChannelName || selectedChannelId
-                }". Ready to save mapping.`
-              : selectedProjectId
-              ? `Selected project. Pick a chat channel or drag across to connect.`
-              : "Pick a project from Jira/Taiga and connect it to a Slack/Discord channel."}
-          </p>
         </div>
 
         {errorMsg && (
@@ -623,53 +540,6 @@ export function CreateProjectSheet({
           </div>
         )}
 
-        {/* Foot: Payload preview & Action */}
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-          <div className="rounded-2xl bg-canvas shadow-press p-3 font-mono text-[11px] text-ink leading-tight overflow-x-auto">
-            <span className="text-[#8b5cf6] font-bold">PUT</span> /projects
-            <pre className="mt-1 text-ink-muted">
-              {JSON.stringify(payloadPreview, null, 2)}
-            </pre>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between rounded-2xl bg-canvas shadow-soft p-3">
-              <div>
-                <p className="text-xs font-semibold text-ink">
-                  Start syncing right away
-                </p>
-                <p className="text-[11px] text-ink-muted">
-                  Issues, sprints, members and health
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={activeSync}
-                onChange={(e) => setActiveSync(e.target.checked)}
-                className="size-4 accent-[#7352f0] cursor-pointer"
-              />
-            </div>
-
-            <Button
-              type="button"
-              className="w-full"
-              disabled={!selectedProjectId || !selectedChannelId || upsertMutation.isPending}
-              onClick={handleSave}
-            >
-              {upsertMutation.isPending ? (
-                <>
-                  <Loader2 className="size-4 animate-spin mr-2" />
-                  Saving mapping…
-                </>
-              ) : (
-                <>
-                  <Check className="size-4 mr-1.5" />
-                  Save mapping
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
       </SheetContent>
     </Sheet>
   );

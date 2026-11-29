@@ -15,6 +15,7 @@ from config import settings
 from lib import oauth
 from lib.crypto import decrypt_token_payload, encrypt_token_payload
 from lib.events import Events
+from lib.provider_cache import cache_key, get_or_load
 from lib.oauth import OAuth2Token
 from lib.tables import Integration, IntegrationStatus
 from repositories import integration_repo, user_repo, workspace_repo
@@ -399,18 +400,19 @@ async def list_projects(email: str, provider: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Projects not supported for provider: {provider}")
     row, payload = await _scope_credentials(email, provider)
     access_token = payload.get("access_token") or ""
-    if provider == "taiga":
-        scopes = await _provider_call(
-            provider,
-            oauth.list_taiga_projects(access_token, settings.taiga_base_url, payload.get("user_id")),
-        )
-    elif provider == "jira":
-        scopes = await _provider_call(
-            provider,
-            oauth.list_jira_projects(access_token),
-        )
-    else:
-        raise HTTPException(status_code=400, detail=f"Projects not supported for provider: {provider}")
+
+    async def load_scopes():
+        if provider == "taiga":
+            return await _provider_call(
+                provider,
+                oauth.list_taiga_projects(
+                    access_token, settings.taiga_base_url, payload.get("user_id")
+                ),
+            )
+        return await _provider_call(provider, oauth.list_jira_projects(access_token))
+
+    key = cache_key(row["workspace_id"], provider, access_token, "projects")
+    scopes = await get_or_load(key, load_scopes)
     return {"provider": provider, "account_name": row.get("account_name"), "scopes": scopes}
 
 
@@ -419,18 +421,21 @@ async def list_project_members(email: str, provider: str, project_id: str) -> di
         raise HTTPException(status_code=400, detail=f"Projects not supported for provider: {provider}")
     row, payload = await _scope_credentials(email, provider)
     access_token = payload.get("access_token") or ""
-    if provider == "taiga":
-        members = await _provider_call(
-            provider,
-            oauth.list_taiga_project_members(access_token, settings.taiga_base_url, project_id),
-        )
-    elif provider == "jira":
-        members = await _provider_call(
-            provider,
-            oauth.list_jira_project_members(access_token, project_id),
-        )
-    else:
-        raise HTTPException(status_code=400, detail=f"Projects not supported for provider: {provider}")
+
+    async def load_members():
+        if provider == "taiga":
+            return await _provider_call(
+                provider,
+                oauth.list_taiga_project_members(
+                    access_token, settings.taiga_base_url, project_id
+                ),
+            )
+        return await _provider_call(provider, oauth.list_jira_project_members(access_token, project_id))
+
+    key = cache_key(
+        row["workspace_id"], provider, access_token, "project-members", project_id
+    )
+    members = await get_or_load(key, load_members)
     return {"provider": provider, "account_name": row.get("account_name"), "members": members}
 
 
@@ -439,34 +444,40 @@ async def list_channels(email: str, provider: str) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Channels not supported for provider: {provider}")
     row, payload = await _scope_credentials(email, provider)
     access_token = payload.get("access_token") or ""
-    if provider == "discord":
-        channels = await _provider_call(
-            provider,
-            oauth.list_discord_channels(access_token, settings.discord_bot_token),
-        )
-        scopes = [
-            {
-                "id": channel["id"],
-                "name": channel["name"],
-                "parent_id": channel["guild_id"],
-            }
-            for channel in channels
-        ]
-    elif provider == "slack":
-        channels = await _provider_call(
-            provider,
-            oauth.list_slack_channels(access_token),
-        )
-        scopes = [
-            {
-                "id": channel["id"],
-                "name": channel["name"],
-                "parent_id": channel.get("guild_id"),
-            }
-            for channel in channels
-        ]
-    else:
+
+    async def load_channels():
+        if provider == "discord":
+            channels = await _provider_call(
+                provider,
+                oauth.list_discord_channels(access_token, settings.discord_bot_token),
+            )
+            return [
+                {
+                    "id": channel["id"],
+                    "name": channel["name"],
+                    "parent_id": channel["guild_id"],
+                    "parent_name": channel.get("guild_name") or None,
+                }
+                for channel in channels
+            ]
+        if provider == "slack":
+            channels = await _provider_call(
+                provider,
+                oauth.list_slack_channels(access_token),
+            )
+            return [
+                {
+                    "id": channel["id"],
+                    "name": channel["name"],
+                    "parent_id": channel.get("guild_id"),
+                    "parent_name": channel.get("guild_name") or None,
+                }
+                for channel in channels
+            ]
         raise HTTPException(status_code=400, detail=f"Channels not supported for provider: {provider}")
+
+    key = cache_key(row["workspace_id"], provider, access_token, "channels")
+    scopes = await get_or_load(key, load_channels)
     return {"provider": provider, "account_name": row.get("account_name"), "scopes": scopes}
 
 
@@ -475,28 +486,34 @@ async def list_channel_members(email: str, provider: str, channel_id: str) -> di
         raise HTTPException(status_code=400, detail=f"Channels not supported for provider: {provider}")
     row, payload = await _scope_credentials(email, provider)
     access_token = payload.get("access_token") or ""
-    if provider == "discord":
-        guild_id = await _provider_call(
-            provider,
-            oauth.get_discord_channel_guild(
-                access_token, settings.discord_bot_token, channel_id
-            ),
-        )
-        if guild_id is None:
-            raise HTTPException(status_code=404, detail="Channel not found or inaccessible")
-        members = await _provider_call(
-            provider,
-            oauth.list_discord_guild_members(
-                access_token, settings.discord_bot_token, guild_id
-            ),
-        )
-    elif provider == "slack":
-        members = await _provider_call(
-            provider,
-            oauth.list_slack_channel_members(access_token, channel_id),
-        )
-    else:
+
+    async def load_members():
+        if provider == "discord":
+            guild_id = await _provider_call(
+                provider,
+                oauth.get_discord_channel_guild(
+                    access_token, settings.discord_bot_token, channel_id
+                ),
+            )
+            if guild_id is None:
+                raise HTTPException(status_code=404, detail="Channel not found or inaccessible")
+            return await _provider_call(
+                provider,
+                oauth.list_discord_guild_members(
+                    access_token, settings.discord_bot_token, guild_id
+                ),
+            )
+        if provider == "slack":
+            return await _provider_call(
+                provider,
+                oauth.list_slack_channel_members(access_token, channel_id),
+            )
         raise HTTPException(status_code=400, detail=f"Channels not supported for provider: {provider}")
+
+    key = cache_key(
+        row["workspace_id"], provider, access_token, "channel-members", channel_id
+    )
+    members = await get_or_load(key, load_members)
     return {"provider": provider, "account_name": row.get("account_name"), "members": members}
 
 
@@ -515,30 +532,43 @@ async def list_members(email: str, provider: str) -> dict[str, Any]:
     payload = decrypt_token_payload(row["token_encrypted"])
     access_token = payload.get("access_token") or ""
 
-    if provider == "taiga":
-        members = await oauth.list_taiga_members(
-            access_token, settings.taiga_base_url, payload.get("user_id")
-        )
-    elif provider == "discord":
-        members = await oauth.list_discord_members(access_token, settings.discord_bot_token)
-    elif provider == "jira":
-        projects = await oauth.list_jira_projects(access_token)
-        all_members: dict[str, dict[str, Any]] = {}
-        for p in projects:
-            p_members = await oauth.list_jira_project_members(access_token, p["id"])
-            for m in p_members:
-                all_members[m["id"]] = m
-        members = list(all_members.values())
-    elif provider == "slack":
-        channels = await oauth.list_slack_channels(access_token)
-        all_members: dict[str, dict[str, Any]] = {}
-        for c in channels[:5]:
-            c_members = await oauth.list_slack_channel_members(access_token, c["id"])
-            for m in c_members:
-                all_members[m["id"]] = m
-        members = list(all_members.values())
-    else:
+    async def load_members():
+        if provider == "taiga":
+            return await _provider_call(
+                provider,
+                oauth.list_taiga_members(
+                    access_token, settings.taiga_base_url, payload.get("user_id")
+                ),
+            )
+        if provider == "discord":
+            return await _provider_call(
+                provider, oauth.list_discord_members(access_token, settings.discord_bot_token)
+            )
+        if provider == "jira":
+            projects = await oauth.list_jira_projects(access_token)
+            all_members: dict[str, dict[str, Any]] = {}
+            for project in projects:
+                project_members = await _provider_call(
+                    provider,
+                    oauth.list_jira_project_members(access_token, project["id"]),
+                )
+                for member in project_members:
+                    all_members[member["id"]] = member
+            return list(all_members.values())
+        if provider == "slack":
+            channels = await oauth.list_slack_channels(access_token)
+            all_members: dict[str, dict[str, Any]] = {}
+            for channel in channels[:5]:
+                channel_members = await _provider_call(
+                    provider,
+                    oauth.list_slack_channel_members(access_token, channel["id"]),
+                )
+                for member in channel_members:
+                    all_members[member["id"]] = member
+            return list(all_members.values())
         raise HTTPException(status_code=400, detail=f"Member sync not supported for provider: {provider}")
+
+    members = await get_or_load(cache_key(workspace_id, provider, access_token, "members"), load_members)
 
     return {
         "provider": provider,

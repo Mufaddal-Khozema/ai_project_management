@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -25,10 +25,10 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import {
-  useCurrentSubscription,
-  useInvoices,
-  useCancelSubscriptionMutation,
-  apiPaymentsCurrentCurrentSubscriptionHandlerQueryKey,
+  useGetCurrentSubscriptionQuery,
+  useGetInvoicesQuery,
+  cancelSubscriptionMutation,
+  getCurrentSubscriptionQueryKey,
 } from "@/lib/api/@tanstack/react-query.gen";
 import type { SubscriptionResponse, InvoiceResponse } from "@/lib/api/types.gen";
 
@@ -91,14 +91,14 @@ export function BillingTab() {
     isLoading: subscriptionLoading,
     isError: subscriptionError,
     refetch: refetchSubscription,
-  } = useCurrentSubscription();
+  } = useGetCurrentSubscriptionQuery();
   const {
     data: invoicesData,
     isLoading: invoicesLoading,
     isError: invoicesError,
     refetch: refetchInvoices,
-  } = useInvoices();
-  const cancelMutation = useCancelSubscriptionMutation();
+  } = useGetInvoicesQuery();
+  const cancelMutation = useMutation(cancelSubscriptionMutation());
 
   const invoices: InvoiceResponse[] = invoicesData?.invoices ?? [];
   const loadError = subscriptionError || invoicesError;
@@ -108,7 +108,7 @@ export function BillingTab() {
     try {
       await cancelMutation.mutateAsync({});
       await queryClient.invalidateQueries({
-        queryKey: apiPaymentsCurrentCurrentSubscriptionHandlerQueryKey(),
+        queryKey: getCurrentSubscriptionQueryKey(),
       });
       setCancelOpen(false);
     } catch (err) {

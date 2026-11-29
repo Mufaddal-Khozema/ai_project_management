@@ -1,295 +1,171 @@
 "use client";
 
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarGroup } from "@/components/ui/avatar";
-import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
-import {
-  Search,
-  ArrowUpRight,
-  ArrowDownRight,
-  Minus,
-  Filter,
-} from "lucide-react";
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { listProjectsOptions, useIntegrations } from "@/lib/api/@tanstack/react-query.gen";
-import { CreateProjectSheet } from "@/components/CreateProjectSheet";
-import { cn } from "@/lib/utils";
+import { useSearchParams } from "next/navigation";
+import { useQuery, useQueries } from "@tanstack/react-query";
+import {
+  useListIntegrationsQuery,
+  listChannelsOptions,
+  listProjectMembersOptions,
+} from "@/lib/api/@tanstack/react-query.gen";
+import { client } from "@/lib/api/client.gen";
+import { ProjectsTable, type ProjectItem } from "@/components/ProjectsTable";
+import {
+  CreateProjectSheet,
+  type ProjectPrefill,
+  type ProjectMappingItem,
+} from "@/components/CreateProjectSheet";
 
 export default function ProjectsPage() {
-  const [search, setSearch] = useState("");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const { data: integrationsData } = useIntegrations();
+  const searchParams = useSearchParams();
+  const [isCreateOpen, setIsCreateOpen] = useState(
+    () => searchParams.get("prefill") === "1",
+  );
+  const prefill = useMemo<ProjectPrefill | null>(() => {
+    if (searchParams.get("prefill") !== "1") return null;
 
-  const activePmProvider = useMemo(() => {
-    const connected = integrationsData?.integrations?.filter(
-      (i) => i.status === "connected"
-    );
-    const pm = connected?.find(
-      (i) => i.provider === "jira" || i.provider === "taiga"
-    );
-    return pm?.provider;
+    const pmProvider = searchParams.get("pm_provider");
+    const commProvider = searchParams.get("comm_provider");
+    return {
+      name: searchParams.get("name") ?? undefined,
+      pm_provider: pmProvider === "jira" || pmProvider === "taiga" ? pmProvider : undefined,
+      project_id: searchParams.get("project_id") ?? undefined,
+      comm_provider: commProvider === "slack" || commProvider === "discord" ? commProvider : undefined,
+      channel_id: searchParams.get("channel_id") ?? undefined,
+    };
+  }, [searchParams]);
+  const [editingProject, setEditingProject] = useState<{
+    id: string;
+    name?: string;
+    pm_provider?: "jira" | "taiga";
+  } | null>(null);
+  const { data: integrationsData } = useListIntegrationsQuery();
+
+  const connectedProviders = useMemo(() => {
+    const connected =
+      integrationsData?.integrations?.filter((i) => i.status === "connected") ??
+      [];
+    return new Set(connected.map((i) => i.provider));
   }, [integrationsData]);
 
-  const { data: projectsData, isLoading: isProjectsLoading } = useQuery({
-    ...listProjectsOptions({
-      path: { provider: activePmProvider ?? "jira" },
-    }),
-    enabled: Boolean(activePmProvider),
+  const { data: mappingsData, isLoading } = useQuery<ProjectMappingItem[]>({
+    queryKey: ["projectMappings"],
+    queryFn: async () => {
+      const response = await client.get({ url: "/api/projects" });
+      return (response.data as ProjectMappingItem[]) ?? [];
+    },
   });
 
-  const scopes = useMemo(() => projectsData?.scopes ?? [], [projectsData?.scopes]);
-  const projects = useMemo(
+  const mappings = useMemo(() => mappingsData ?? [], [mappingsData]);
+
+  const commProviders = useMemo(
     () =>
-      scopes.map((s) => ({
-        id: s.id,
-        name: s.name,
-        status: "on-track",
-        health: 100,
-        lead: "",
-        team: [],
-        sprint: "",
-        tasksDone: 0,
-        tasksTotal: 0,
-        lastActivity: "-",
-        scopeChange: "",
-        velocity: "→ 0%",
-      })),
-    [scopes]
-  );
-  const filtered = useMemo(
-    () => projects.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())),
-    [projects, search]
+      Array.from(new Set(mappings.map((m) => m.comm_provider))).filter(Boolean),
+    [mappings]
   );
 
-  const statusBadge = (status: string) => {
-    switch (status) {
-      case "on-track":
-        return <Badge variant="outline">On track</Badge>;
-      case "at-risk":
-        return <Badge variant="destructive">At risk</Badge>;
-      case "completed":
-        return (
-          <Badge variant="outline" className="text-ink-muted">
-            Completed
-          </Badge>
-        );
-      default:
-        return <Badge variant="outline">{status}</Badge>;
+  const channelQueries = useQueries({
+    queries: commProviders.map((provider) => ({
+      ...listChannelsOptions({ path: { provider } }),
+      enabled: connectedProviders.has(provider),
+      retry: false,
+    })),
+  });
+
+  const channelInfo = useMemo(() => {
+    const map = new Map<string, { name: string; parentName?: string }>();
+    for (const query of channelQueries) {
+      const provider = query.data?.provider;
+      if (!provider) continue;
+      for (const scope of query.data?.scopes ?? []) {
+        map.set(`${provider}:${scope.id}`, {
+          name: scope.name,
+          parentName: scope.parent_name ?? undefined,
+        });
+      }
     }
-  };
+    return map;
+  }, [channelQueries]);
 
-  const velocityIcon = (v: string) => {
-    if (v.startsWith("↑"))
-      return (
-        <ArrowUpRight size={12} className="text-[var(--color-success)]" />
-      );
-    if (v.startsWith("↓"))
-      return (
-        <ArrowDownRight size={12} className="text-[var(--color-danger)]" />
-      );
-    return <Minus size={12} className="text-ink-muted" />;
-  };
+  const memberQueries = useQueries({
+    queries: mappings.map((m) => ({
+      ...listProjectMembersOptions({
+        path: { provider: m.pm_provider, project_id: m.project_id },
+      }),
+      enabled: connectedProviders.has(m.pm_provider),
+      retry: false,
+      staleTime: 5 * 60 * 1000,
+    })),
+  });
+
+  const projects: ProjectItem[] = useMemo(
+    () =>
+      mappings.map((m, idx) => {
+        const channel = channelInfo.get(
+          `${m.comm_provider}:${m.channel_id}`
+        );
+        const channelLabel = channel
+          ? `#${channel.name.replace(/^#/, "")}`
+          : m.channel_id;
+        const commIdentifier = channel?.parentName
+          ? `${channel.parentName} · ${channelLabel}`
+          : channelLabel;
+        const members = memberQueries[idx]?.data?.members ?? [];
+        return {
+          id: m.project_id,
+          name: m.project_name || m.project_slug || `Project ${m.project_id}`,
+          pmProvider: m.pm_provider,
+          pmIdentifier: m.project_slug || m.project_id,
+          commProvider: m.comm_provider,
+          commIdentifier,
+          members: members.map((member) => ({
+            id: member.id,
+            name: member.name || member.username || member.email || "Member",
+            avatar: member.avatar || undefined,
+          })),
+        };
+      }),
+    [mappings, channelInfo, memberQueries]
+  );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">
-            Projects
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            {projects.length} total ·{" "}
-            {projects.filter((p) => p.status === "at-risk").length} at risk
-          </p>
-        </div>
-        <Button onClick={() => setIsCreateOpen(true)}>
-          New project
-        </Button>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">
+          Projects
+        </h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          {isLoading
+            ? "Loading projects…"
+            : `${projects.length} project${projects.length === 1 ? "" : "s"} connected`}
+        </p>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-          />
-          <Input
-            placeholder="Search projects..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-        <Button variant="outline" size="sm" className="gap-2">
-          <Filter size={14} />
-          Filter
-        </Button>
-      </div>
-
-      <Card className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Project</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Health</TableHead>
-              <TableHead>Sprint</TableHead>
-              <TableHead>Progress</TableHead>
-              <TableHead>Team</TableHead>
-              <TableHead>Velocity</TableHead>
-              <TableHead>Last activity</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((p) => (
-              <TableRow key={p.id} className="cursor-pointer">
-                <TableCell>
-                  <div>
-                    <p className="font-medium text-ink">
-                      {p.name}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      Lead: {p.lead}
-                    </p>
-                  </div>
-                </TableCell>
-                <TableCell>{statusBadge(p.status)}</TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <div className="h-1.5 w-16 overflow-hidden rounded-full bg-canvas shadow-press">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${p.health}%`,
-                          background:
-                            p.health >= 80
-                              ? "var(--color-success)"
-                              : p.health >= 60
-                              ? "var(--color-warning)"
-                              : "var(--color-danger)",
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs text-ink-muted">
-                      {p.health}%
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-xs text-ink-muted">
-                  {p.sprint}
-                </TableCell>
-                <TableCell>
-                  <span className="text-xs text-ink-muted">
-                    {p.tasksDone}/{p.tasksTotal}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <AvatarGroup>
-                    {p.team.map((t) => (
-                      <Avatar key={t} size="sm">
-                        <AvatarFallback className="text-[10px]">{t}</AvatarFallback>
-                      </Avatar>
-                    ))}
-                  </AvatarGroup>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1 text-xs">
-                    {velocityIcon(p.velocity)}
-                    <span
-                      className={
-                        p.velocity.startsWith("↑")
-                          ? "text-[var(--color-success)]"
-                          : p.velocity.startsWith("↓")
-                          ? "text-[var(--color-danger)]"
-                          : "text-ink-muted"
-                      }
-                    >
-                      {p.velocity}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-xs text-ink-muted">
-                  {p.lastActivity}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {filtered.slice(0, 3).map((p) => (
-          <Card
-            key={p.id}
-            className="group cursor-pointer transition-shadow hover:shadow-press"
-          >
-            <CardContent className="pt-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-ink">
-                    {p.name}
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    {p.sprint}
-                  </p>
-                </div>
-                {statusBadge(p.status)}
-              </div>
-
-              <div className="mt-4 space-y-3">
-                <div>
-                  <div className="mb-1 flex justify-between text-xs">
-                    <span className="text-ink-muted">Tasks</span>
-                    <span className="text-ink">
-                      {p.tasksDone}/{p.tasksTotal}
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-canvas shadow-press">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#8b5cf6] to-[#4f7cff] transition-all"
-                      style={{
-                        width: `${
-                          p.tasksTotal
-                            ? (p.tasksDone / p.tasksTotal) * 100
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2">
-                  <AvatarGroup>
-                    {p.team.map((t) => (
-                      <Avatar key={t} size="sm">
-                        <AvatarFallback className="text-[10px]">{t}</AvatarFallback>
-                      </Avatar>
-                    ))}
-                  </AvatarGroup>
-                  <span className="text-xs text-ink-muted">
-                    {p.lastActivity}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <ProjectsTable
+        projects={projects}
+        isLoading={isLoading}
+        onNewProject={() => {
+          setEditingProject(null);
+          setIsCreateOpen(true);
+        }}
+        onEditProject={(p) => {
+          setEditingProject({
+            id: p.id,
+            name: p.name,
+            pm_provider: p.pmProvider as "jira" | "taiga",
+          });
+          setIsCreateOpen(true);
+        }}
+      />
 
       <CreateProjectSheet
         open={isCreateOpen}
-        onOpenChange={setIsCreateOpen}
+        onOpenChange={(open) => {
+          setIsCreateOpen(open);
+          if (!open) setEditingProject(null);
+        }}
+        prefill={prefill}
+        editProject={editingProject}
       />
     </div>
   );

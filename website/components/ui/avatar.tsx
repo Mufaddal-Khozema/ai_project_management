@@ -10,14 +10,14 @@ function Avatar({
   size = "default",
   ...props
 }: AvatarPrimitive.Root.Props & {
-  size?: "default" | "sm" | "lg"
+  size?: "xs" | "default" | "sm" | "lg"
 }) {
   return (
     <AvatarPrimitive.Root
       data-slot="avatar"
       data-size={size}
       className={cn(
-        "group/avatar relative flex size-8 shrink-0 rounded-full shadow-soft select-none after:absolute after:inset-0 after:rounded-full after:border after:border-hairline/60 data-[size=lg]:size-10 data-[size=sm]:size-6",
+        "group/avatar relative flex size-8 shrink-0 rounded-full shadow-soft select-none after:absolute after:inset-0 after:rounded-full after:border after:border-hairline/60 data-[size=lg]:size-10 data-[size=sm]:size-6 data-[size=xs]:size-5",
         className
       )}
       {...props}
@@ -46,7 +46,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "flex size-full items-center justify-center rounded-full bg-canvas text-sm font-semibold text-ink-muted group-data-[size=sm]/avatar:text-xs",
+        "flex size-full items-center justify-center rounded-full bg-canvas text-sm font-semibold text-ink-muted group-data-[size=sm]/avatar:text-xs group-data-[size=xs]/avatar:bg-gradient-to-br group-data-[size=xs]/avatar:from-[#8b9cff] group-data-[size=xs]/avatar:to-[#6d5ef0] group-data-[size=xs]/avatar:text-[8px] group-data-[size=xs]/avatar:text-white",
         className
       )}
       {...props}
@@ -91,7 +91,7 @@ function AvatarGroupCount({
     <div
       data-slot="avatar-group-count"
       className={cn(
-        "relative flex size-8 shrink-0 items-center justify-center rounded-full bg-canvas text-sm font-semibold text-ink-muted shadow-soft ring-2 ring-canvas group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3",
+        "relative flex size-8 shrink-0 items-center justify-center rounded-full bg-canvas text-sm font-semibold text-ink-muted shadow-soft ring-2 ring-canvas group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 group-has-data-[size=xs]/avatar-group:size-5 group-has-data-[size=xs]/avatar-group:text-[8px] [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3 group-has-data-[size=xs]/avatar-group:[&>svg]:size-2",
         className
       )}
       {...props}

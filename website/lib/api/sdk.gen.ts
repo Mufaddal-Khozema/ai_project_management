@@ -2,8 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeleteWorkspaceData, DeleteWorkspaceResponses } from './types.gen';
-import type { CancelSubscriptionData, CancelSubscriptionResponses, ConnectTaigaData, ConnectTaigaErrors, ConnectTaigaResponses, DisconnectIntegrationData, DisconnectIntegrationErrors, DisconnectIntegrationResponses, GetCurrentSubscriptionData, GetCurrentSubscriptionResponses, GetCurrentUserData, GetCurrentUserResponses, GetInvoicesData, GetInvoicesResponses, HealthCheckData, HealthCheckResponses, InitiateIntegrationAuthData, InitiateIntegrationAuthErrors, InitiateIntegrationAuthResponses, ListChannelMembersData, ListChannelMembersErrors, ListChannelMembersResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListIntegrationsData, ListIntegrationsResponses, ListMembersData, ListMembersErrors, ListMembersResponses, ListPlansData, ListPlansResponses, ListProjectMembersData, ListProjectMembersErrors, ListProjectMembersResponses, ListProjectsData, ListProjectsErrors, ListProjectsResponses, ListWorkspaceUsersData, ListWorkspaceUsersResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, PaymentsWebhookData, PaymentsWebhookResponses, RefreshIntegrationData, RefreshIntegrationErrors, RefreshIntegrationResponses, RefreshTokenData, RefreshTokenResponses, SendOtpData, SendOtpErrors, SendOtpResponses, SetupIntentData, SetupIntentErrors, SetupIntentResponses, SocialCallbackData, SocialCallbackErrors, SocialCallbackResponses, SocialLoginData, SocialLoginErrors, SocialLoginResponses, SubmitOnboardingData, SubmitOnboardingErrors, SubmitOnboardingResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, VerifyOtpData, VerifyOtpErrors, VerifyOtpResponses } from './types.gen';
+import type { CancelSubscriptionData, CancelSubscriptionResponses, ConnectTaigaData, ConnectTaigaErrors, ConnectTaigaResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DeleteProjectMappingData, DeleteProjectMappingErrors, DeleteProjectMappingResponses, DeleteWorkspaceData, DeleteWorkspaceErrors, DeleteWorkspaceResponses, DisconnectIntegrationData, DisconnectIntegrationErrors, DisconnectIntegrationResponses, GetCurrentSubscriptionData, GetCurrentSubscriptionResponses, GetCurrentUserData, GetCurrentUserResponses, GetInvoicesData, GetInvoicesResponses, HealthCheckData, HealthCheckResponses, InitiateIntegrationAuthData, InitiateIntegrationAuthErrors, InitiateIntegrationAuthResponses, ListChannelMembersData, ListChannelMembersErrors, ListChannelMembersResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListIntegrationsData, ListIntegrationsResponses, ListMembersData, ListMembersErrors, ListMembersResponses, ListPlansData, ListPlansResponses, ListProjectMappingsData, ListProjectMappingsResponses, ListProjectMembersData, ListProjectMembersErrors, ListProjectMembersResponses, ListProjectsData, ListProjectsErrors, ListProjectsResponses, ListWorkspacesData, ListWorkspacesResponses, ListWorkspaceUsersData, ListWorkspaceUsersResponses, MergeWorkspaceUserData, MergeWorkspaceUserErrors, MergeWorkspaceUserResponses, OauthCallbackData, OauthCallbackErrors, OauthCallbackResponses, PaymentsWebhookData, PaymentsWebhookResponses, RefreshIntegrationData, RefreshIntegrationErrors, RefreshIntegrationResponses, RefreshTokenData, RefreshTokenResponses, ResolveIdentityData, ResolveIdentityErrors, ResolveIdentityResponses, SendOtpData, SendOtpErrors, SendOtpResponses, SetupIntentData, SetupIntentErrors, SetupIntentResponses, SocialCallbackData, SocialCallbackErrors, SocialCallbackResponses, SocialLoginData, SocialLoginErrors, SocialLoginResponses, SubmitOnboardingData, SubmitOnboardingErrors, SubmitOnboardingResponses, UnmergeWorkspaceUserData, UnmergeWorkspaceUserErrors, UnmergeWorkspaceUserResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpsertProjectMappingData, UpsertProjectMappingErrors, UpsertProjectMappingResponses, VerifyOtpData, VerifyOtpErrors, VerifyOtpResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -18,19 +17,6 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
-
-/**
- * DeleteWorkspace
- */
-export const deleteWorkspace = <ThrowOnError extends boolean = false>(options: Options<DeleteWorkspaceData, ThrowOnError>): RequestResult<DeleteWorkspaceResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DeleteWorkspaceResponses, unknown, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/workspace',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
 
 /**
  * HealthCheck
@@ -60,6 +46,19 @@ export const sendOtp = <ThrowOnError extends boolean = false>(options: Options<S
 export const verifyOtp = <ThrowOnError extends boolean = false>(options: Options<VerifyOtpData, ThrowOnError>): RequestResult<VerifyOtpResponses, VerifyOtpErrors, ThrowOnError> => (options.client ?? client).post<VerifyOtpResponses, VerifyOtpErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/auth/email/verify-otp',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * CreateSessionHandler
+ */
+export const createSession = <ThrowOnError extends boolean = false>(options: Options<CreateSessionData, ThrowOnError>): RequestResult<CreateSessionResponses, CreateSessionErrors, ThrowOnError> => (options.client ?? client).post<CreateSessionResponses, CreateSessionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/auth/session',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -159,6 +158,32 @@ export const listWorkspaceUsers = <ThrowOnError extends boolean = false>(options
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/users',
     ...options
+});
+
+/**
+ * MergeWorkspaceUser
+ */
+export const mergeWorkspaceUser = <ThrowOnError extends boolean = false>(options: Options<MergeWorkspaceUserData, ThrowOnError>): RequestResult<MergeWorkspaceUserResponses, MergeWorkspaceUserErrors, ThrowOnError> => (options.client ?? client).post<MergeWorkspaceUserResponses, MergeWorkspaceUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/users/merge',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * UnmergeWorkspaceUser
+ */
+export const unmergeWorkspaceUser = <ThrowOnError extends boolean = false>(options: Options<UnmergeWorkspaceUserData, ThrowOnError>): RequestResult<UnmergeWorkspaceUserResponses, UnmergeWorkspaceUserErrors, ThrowOnError> => (options.client ?? client).post<UnmergeWorkspaceUserResponses, UnmergeWorkspaceUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/users/unmerge',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -301,4 +326,70 @@ export const listChannelMembers = <ThrowOnError extends boolean = false>(options
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/integrations/{provider}/channels/{channel_id}/members',
     ...options
+});
+
+/**
+ * ListProjects
+ */
+export const listProjectMappings = <ThrowOnError extends boolean = false>(options?: Options<ListProjectMappingsData, ThrowOnError>): RequestResult<ListProjectMappingsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListProjectMappingsResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/projects',
+    ...options
+});
+
+/**
+ * UpsertProject
+ */
+export const upsertProjectMapping = <ThrowOnError extends boolean = false>(options: Options<UpsertProjectMappingData, ThrowOnError>): RequestResult<UpsertProjectMappingResponses, UpsertProjectMappingErrors, ThrowOnError> => (options.client ?? client).put<UpsertProjectMappingResponses, UpsertProjectMappingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/projects',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * DeleteProject
+ */
+export const deleteProjectMapping = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectMappingData, ThrowOnError>): RequestResult<DeleteProjectMappingResponses, DeleteProjectMappingErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectMappingResponses, DeleteProjectMappingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/projects/{uuid}',
+    ...options
+});
+
+/**
+ * ResolveIdentityHandler
+ */
+export const resolveIdentity = <ThrowOnError extends boolean = false>(options: Options<ResolveIdentityData, ThrowOnError>): RequestResult<ResolveIdentityResponses, ResolveIdentityErrors, ThrowOnError> => (options.client ?? client).post<ResolveIdentityResponses, ResolveIdentityErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/identity/resolve',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * ListWorkspaces
+ */
+export const listWorkspaces = <ThrowOnError extends boolean = false>(options?: Options<ListWorkspacesData, ThrowOnError>): RequestResult<ListWorkspacesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListWorkspacesResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/workspaces',
+    ...options
+});
+
+/**
+ * DeleteWorkspace
+ */
+export const deleteWorkspace = <ThrowOnError extends boolean = false>(options: Options<DeleteWorkspaceData, ThrowOnError>): RequestResult<DeleteWorkspaceResponses, DeleteWorkspaceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteWorkspaceResponses, DeleteWorkspaceErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/workspace',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });

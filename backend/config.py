@@ -70,6 +70,8 @@ class Settings:
 
     redis_url: str = field(default_factory=get_env("REDIS_URL", "redis://localhost:6379/0"))
     identity_cache_ttl_seconds: int = field(default_factory=get_env("IDENTITY_CACHE_TTL_SECONDS", 60))
+    provider_cache_ttl_seconds: int = field(default_factory=get_env("PROVIDER_CACHE_TTL_SECONDS", 30))
+    provider_cache_max_keys: int = field(default_factory=get_env("PROVIDER_CACHE_MAX_KEYS", 500))
 
 
 @cache

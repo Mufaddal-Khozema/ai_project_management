@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "rounded-[28px] bg-brand border-[5px] border-[#e1e1f5] dark:border-[#2a3266] text-white shadow-[inset_0_-1px_3px_0px_rgba(0,0,0,0.35)] dark:shadow-[inset_0_-1px_3px_0px_rgba(0,0,0,0.6)] font-display font-bold transition-all duration-400 ease-[cubic-bezier(0.68,-0.55,0.27,2.5)] hover:scale-105 hover:bg-brand hover:border-[#ebebfa] dark:hover:border-[#374185] hover:shadow-[inset_0_-2px_4px_0px_rgba(0,0,0,0.35)] dark:hover:shadow-[inset_0_-2px_4px_0px_rgba(0,0,0,0.7)] active:scale-95 active:shadow-[inset_0_3px_6px_0px_rgba(0,0,0,0.5)] dark:active:shadow-[inset_0_3px_6px_0px_rgba(0,0,0,0.8)] active:border-[#d6d6f0] dark:active:border-[#202752]",
+          "rounded-[28px] bg-brand border-[5px] border-[#e1e1f5] dark:border-[#1e2448] text-white shadow-[inset_0_-1px_3px_0px_rgba(0,0,0,0.35)] dark:shadow-[inset_0_-1px_3px_0px_rgba(0,0,0,0.6)] font-display font-bold transition-all duration-400 ease-[cubic-bezier(0.68,-0.55,0.27,2.5)] hover:scale-105 hover:bg-brand hover:border-[#ebebfa] dark:hover:border-[#222952] hover:shadow-[inset_0_-2px_4px_0px_rgba(0,0,0,0.35)] dark:hover:shadow-[inset_0_-2px_4px_0px_rgba(0,0,0,0.7)] active:scale-95 active:shadow-[inset_0_3px_6px_0px_rgba(0,0,0,0.5)] dark:active:shadow-[inset_0_3px_6px_0px_rgba(0,0,0,0.8)] active:border-[#d6d6f0] dark:active:border-[#191e3c]",
         gradient:
           "bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-soft hover:brightness-105 active:shadow-press transition-all active:not-aria-[haspopup]:translate-y-px",
         outline:

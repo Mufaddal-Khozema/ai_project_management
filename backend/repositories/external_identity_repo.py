@@ -29,6 +29,37 @@ async def find_user_id_by_provider_external_id(provider: str, external_id: str) 
     return row.user_id
 
 
+async def list_by_user(user_id: int) -> list[ExternalIdentity]:
+    return await (
+        ExternalIdentity.objects()
+        .where(ExternalIdentity.user_id == user_id)
+        .run()
+    )
+
+
+async def reassign_user_id(source_user_id: int, target_user_id: int) -> int:
+    rows = await (
+        ExternalIdentity.update({ExternalIdentity.user_id: target_user_id})
+        .where(ExternalIdentity.user_id == source_user_id)
+        .returning(ExternalIdentity.id)
+        .run()
+    )
+    return len(rows)
+
+
+async def reassign_identity(
+    provider: str, external_id: str, target_user_id: int
+) -> None:
+    await (
+        ExternalIdentity.update({ExternalIdentity.user_id: target_user_id})
+        .where(
+            (ExternalIdentity.provider == provider)
+            & (ExternalIdentity.external_id == external_id)
+        )
+        .run()
+    )
+
+
 async def create(
     user_id: int,
     provider: str,

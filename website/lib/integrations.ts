@@ -35,7 +35,7 @@ export const integrationProviders: IntegrationProvider[] = [
     id: "jira",
     name: "Jira",
     category: "pm",
-    logo: "https://images.icon-icons.com/2429/PNG/512/jira_logo_icon_147274.png",
+    logo: "/jira.svg",
     refreshable: true,
   },
   {

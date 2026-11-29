@@ -55,3 +55,31 @@ def test_delete_workspace_returns_deleted(client, monkeypatch):
 
 def test_delete_workspace_requires_auth(client):
     assert client.request("DELETE", "/api/workspace", json={"confirmation": "DELETE"}).status_code == 401
+
+
+def test_list_workspaces_returns_list(client, monkeypatch):
+    from uuid import uuid4
+    from schemas.workspace import WorkspaceItemResponse, WorkspaceListResponse
+
+    ws_uuid = uuid4()
+
+    async def fake_list(email):
+        return WorkspaceListResponse(
+            workspaces=[
+                WorkspaceItemResponse(
+                    uuid=ws_uuid,
+                    company_name="Acme Corp",
+                    role="owner",
+                    plan_name="Pro",
+                    subscription_status="active",
+                )
+            ]
+        )
+
+    monkeypatch.setattr(workspace_service, "list_workspaces_for_user", fake_list)
+    r = client.request("GET", "/api/workspaces", headers=_auth_headers())
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data["workspaces"]) == 1
+    assert data["workspaces"][0]["company_name"] == "Acme Corp"
+    assert data["workspaces"][0]["uuid"] == str(ws_uuid)
