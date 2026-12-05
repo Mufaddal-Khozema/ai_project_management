@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -22,10 +22,9 @@ import {
 import { cn } from "@/lib/utils";
 import type { OnboardingRequest, IntegrationResponse, MatchItem } from "@/lib/api/types.gen";
 import {
-  apiIntegrationsListIntegrationsQueryKey,
-  useIntegrations,
-  useInitiateIntegrationAuthMutation,
-  useTaigaConnectMutation,
+  useListIntegrationsQuery,
+  initiateIntegrationAuthMutation,
+  connectTaigaMutation,
   listProjectsOptions,
   listProjectMembersOptions,
   listChannelsOptions,
@@ -86,9 +85,9 @@ export function OnboardingDialog({
   const [error, setError] = useState(false);
 
   const queryClient = useQueryClient();
-  const { data: integrationsData } = useIntegrations();
-  const initiateAuth = useInitiateIntegrationAuthMutation();
-  const taigaConnect = useTaigaConnectMutation();
+  const { data: integrationsData } = useListIntegrationsQuery();
+  const initiateAuth = useMutation(initiateIntegrationAuthMutation());
+  const taigaConnect = useMutation(connectTaigaMutation());
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
 
   const integrationsById = useMemo(() => {
@@ -330,7 +329,7 @@ export function OnboardingDialog({
 
   return (
     <Dialog open={open}>
-      <DialogContent className="min-w-3xl max-w-lg bg-zinc-950 border-zinc-800 text-white rounded-2xl">
+      <DialogContent className="min-w-3xl max-w-lg rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <div className="size-5 rounded-md bg-indigo-600 flex items-center justify-center">
@@ -340,7 +339,7 @@ export function OnboardingDialog({
             Quick setup
           </DialogTitle>
 
-          <DialogDescription className="text-zinc-400">
+          <DialogDescription className="text-ink-muted">
             {step === "survey"
               ? "Tell us about your team"
               : step === "comm"
@@ -367,10 +366,7 @@ export function OnboardingDialog({
               <Input
                 value={company}
                 placeholder="Acme Industries"
-                className={cn(
-                  "mt-2 bg-zinc-900 border-zinc-800",
-                  error && "border-red-500"
-                )}
+                className={cn("mt-2", error && "ring-2 ring-red-500")}
                 onChange={(e) => {
                   setCompany(e.target.value);
                   setError(false);
@@ -388,7 +384,7 @@ export function OnboardingDialog({
             <Select value={role} onValueChange={(value) => setRole(value ?? "")}>
               <Label>Your role</Label>
 
-              <SelectTrigger className="mt-2 bg-zinc-900 border-zinc-800">
+              <SelectTrigger className="mt-2">
                 <SelectValue placeholder="Select your role" />
               </SelectTrigger>
 
@@ -415,7 +411,7 @@ export function OnboardingDialog({
             <Select value={team} onValueChange={(value) => setTeam(value ?? "")}>
               <Label>Team size</Label>
 
-              <SelectTrigger className="mt-2 bg-zinc-900 border-zinc-800">
+              <SelectTrigger className="mt-2">
                 <SelectValue placeholder="Select team size" />
               </SelectTrigger>
 
@@ -439,7 +435,7 @@ export function OnboardingDialog({
             <Select value={source} onValueChange={(value) => setSource(value ?? "")}>
               <Label>How did you find us?</Label>
 
-              <SelectTrigger className="mt-2 bg-zinc-900 border-zinc-800">
+              <SelectTrigger className="mt-2">
                 <SelectValue placeholder="Select one" />
               </SelectTrigger>
 
@@ -486,7 +482,7 @@ export function OnboardingDialog({
                     key={p.id}
                     className={cn(
                       "rounded-xl border p-4 transition",
-                      "bg-zinc-900 border-zinc-800",
+                      "bg-canvas border-hairline shadow-soft",
                       selected && "border-indigo-500 bg-indigo-500/10"
                     )}
                   >
@@ -497,7 +493,7 @@ export function OnboardingDialog({
                         className="size-8 object-contain"
                       />
                     </div>
-                    <p className="mt-2 text-center text-xs text-zinc-300">
+                    <p className="mt-2 text-center text-xs text-ink">
                       {p.name}
                     </p>
                     {isConnected ? (
@@ -510,7 +506,6 @@ export function OnboardingDialog({
                         <TaigaConnectForm
                           onConnect={handleTaigaConnect}
                           connecting={isConnecting}
-                          dark
                         />
                       </div>
                     )}
@@ -524,7 +519,7 @@ export function OnboardingDialog({
                   disabled={isConnecting}
                   className={cn(
                     "rounded-xl border p-4 transition",
-                    "bg-zinc-900 border-zinc-800",
+                    "bg-canvas border-hairline shadow-soft",
                     selected &&
                       "border-indigo-500 bg-indigo-500/10",
                     isConnecting && "opacity-70"
@@ -539,12 +534,12 @@ export function OnboardingDialog({
                     />
                   </div>
 
-                  <p className="mt-2 text-xs text-zinc-300">
+                  <p className="mt-2 text-xs text-ink">
                     {p.name}
                   </p>
 
                   {isConnecting ? (
-                    <p className="mt-1 flex items-center justify-center gap-1 text-[10px] text-zinc-400">
+                    <p className="mt-1 flex items-center justify-center gap-1 text-[10px] text-ink-muted">
                       <span className="size-2.5 animate-spin rounded-full border border-current border-t-transparent" />
                       Connecting…
                     </p>
@@ -572,18 +567,18 @@ export function OnboardingDialog({
 
         {step === "project" && (
           <div className="space-y-3">
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-muted">
               Which {pmProvider?.name ?? "project"} would you like to sync from?
             </p>
             {projectsQuery.isLoading ? (
               <div className="space-y-2">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-11 animate-pulse rounded-lg bg-zinc-900" />
+                  <div key={i} className="h-11 animate-pulse rounded-lg bg-hairline/60" />
                 ))}
               </div>
             ) : projectsQuery.isError || integrationsById[selectedPm]?.status !== "connected" ? (
-              <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 text-center">
-                <p className="text-xs text-zinc-400">
+              <div className="space-y-3 rounded-lg border border-hairline bg-canvas shadow-press p-4 text-center">
+                <p className="text-xs text-ink-muted">
                   {pmProvider?.name ?? "Provider"} is not connected yet. Connect your account to select a project.
                 </p>
                 <Button
@@ -596,7 +591,7 @@ export function OnboardingDialog({
                 </Button>
               </div>
             ) : (projectsQuery.data?.scopes.length ?? 0) === 0 ? (
-              <p className="text-xs text-zinc-500">No projects found.</p>
+              <p className="text-xs text-ink-muted">No projects found.</p>
             ) : (
               <ul className="space-y-2">
                 {projectsQuery.data?.scopes.map((scope) => (
@@ -604,7 +599,7 @@ export function OnboardingDialog({
                     <button
                       className={cn(
                         "w-full rounded-lg border px-4 py-2.5 text-left text-sm transition",
-                        "bg-zinc-900 border-zinc-800 text-white",
+                        "bg-canvas border-hairline text-ink shadow-soft",
                         selectedProject === scope.id &&
                           "border-indigo-500 bg-indigo-500/10"
                       )}
@@ -624,18 +619,18 @@ export function OnboardingDialog({
 
         {step === "channel" && (
           <div className="space-y-3">
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-muted">
               Which {commProvider?.name ?? "channel"} would you like to sync from?
             </p>
             {channelsQuery.isLoading ? (
               <div className="space-y-2">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-11 animate-pulse rounded-lg bg-zinc-900" />
+                  <div key={i} className="h-11 animate-pulse rounded-lg bg-hairline/60" />
                 ))}
               </div>
             ) : channelsQuery.isError || integrationsById[selectedComm]?.status !== "connected" ? (
-              <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 text-center">
-                <p className="text-xs text-zinc-400">
+              <div className="space-y-3 rounded-lg border border-hairline bg-canvas shadow-press p-4 text-center">
+                <p className="text-xs text-ink-muted">
                   {commProvider?.name ?? "Provider"} is not connected yet. Connect your account to select a channel.
                 </p>
                 <Button
@@ -648,7 +643,7 @@ export function OnboardingDialog({
                 </Button>
               </div>
             ) : (channelsQuery.data?.scopes.length ?? 0) === 0 ? (
-              <p className="text-xs text-zinc-500">No channels found.</p>
+              <p className="text-xs text-ink-muted">No channels found.</p>
             ) : (
               <ul className="space-y-2">
                 {channelsQuery.data?.scopes.map((scope) => (
@@ -656,7 +651,7 @@ export function OnboardingDialog({
                     <button
                       className={cn(
                         "w-full rounded-lg border px-4 py-2.5 text-left text-sm transition",
-                        "bg-zinc-900 border-zinc-800 text-white",
+                        "bg-canvas border-hairline text-ink shadow-soft",
                         selectedChannel === scope.id &&
                           "border-indigo-500 bg-indigo-500/10"
                       )}
@@ -677,19 +672,19 @@ export function OnboardingDialog({
         {step === "match" && (
           <div className="space-y-4">
             {!PROJECT_PROVIDERS.has(selectedPm) || !CHANNEL_PROVIDERS.has(selectedComm) ? (
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-ink-muted">
                 Member matching is available when syncing Taiga or Jira with Discord or Slack.
               </p>
             ) : (
               <>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-ink-muted">
                   Click a person on each side to link them — matched people move to
                   the top and are greyed out.
                 </p>
 
                 {matches.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
                       Matched ({matches.length})
                     </p>
                     {matches.map((m) => {
@@ -700,17 +695,17 @@ export function OnboardingDialog({
                           key={`${m.pm_member_id}:${m.comm_member_id}`}
                           className="flex items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-2"
                         >
-                          <span className="min-w-0 flex-1 truncate text-sm text-white">
+                          <span className="min-w-0 flex-1 truncate text-sm text-ink">
                             {pm?.name || pm?.username || "Unknown"}
                           </span>
-                          <span className="text-zinc-500">
+                          <span className="text-ink-muted">
                             <Check size={14} className="text-[var(--color-success)]" />
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-sm text-white">
+                          <span className="min-w-0 flex-1 truncate text-sm text-ink">
                             {comm?.name || comm?.username || "Unknown"}
                           </span>
                           <button
-                            className="text-zinc-500 hover:text-white"
+                            className="text-ink-muted hover:text-ink"
                             onClick={() => {
                               setMatches((ms) =>
                                 ms.filter(
@@ -730,14 +725,14 @@ export function OnboardingDialog({
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900">
-                    <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
+                  <div className="rounded-xl border border-hairline bg-canvas shadow-soft">
+                    <div className="flex items-center gap-2 border-b border-hairline px-3 py-2.5">
                       <div className="size-6 rounded-full bg-white flex items-center justify-center overflow-hidden">
                         {pmProvider?.logo ? (
                           <img src={pmProvider.logo} alt="" className="size-4 object-contain" />
                         ) : null}
                       </div>
-                      <p className="truncate text-xs font-medium text-white">
+                      <p className="truncate text-xs font-medium text-ink">
                         {pmProvider?.name ?? selectedPm}
                       </p>
                     </div>
@@ -747,10 +742,10 @@ export function OnboardingDialog({
                         <div className="space-y-2 p-2">
                           {[0, 1, 2].map((i) => (
                             <div key={i} className="flex animate-pulse items-center gap-3">
-                              <div className="size-8 rounded-full bg-zinc-800" />
+                              <div className="size-8 rounded-full bg-hairline" />
                               <div className="space-y-1.5">
-                                <div className="h-3 w-24 rounded bg-zinc-800" />
-                                <div className="h-2.5 w-16 rounded bg-zinc-800/60" />
+                                <div className="h-3 w-24 rounded bg-hairline" />
+                                <div className="h-2.5 w-16 rounded bg-hairline/60" />
                               </div>
                             </div>
                           ))}
@@ -760,9 +755,9 @@ export function OnboardingDialog({
                           Couldn&apos;t load members. Please reconnect in Settings.
                         </p>
                       ) : pmMembers.length === 0 ? (
-                        <p className="p-3 text-xs text-zinc-500">No members found.</p>
+                        <p className="p-3 text-xs text-ink-muted">No members found.</p>
                       ) : (
-                        <ul className="divide-y divide-zinc-800">
+                        <ul className="divide-y divide-hairline">
                           {pmMembers.map((m) => {
                             const selected = pendingPm === m.id;
                             const matched = matchedIds.has(m.id);
@@ -784,20 +779,20 @@ export function OnboardingDialog({
                                       className="size-8 rounded-full object-cover"
                                     />
                                   ) : (
-                                    <div className="flex size-8 items-center justify-center rounded-full bg-zinc-800 text-xs font-medium text-zinc-300">
+                                    <div className="flex size-8 items-center justify-center rounded-full bg-hairline text-xs font-medium text-ink">
                                       {(m.name || m.username || "?")[0]?.toUpperCase()}
                                     </div>
                                   )}
                                   <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm text-white">
+                                    <p className="truncate text-sm text-ink">
                                       {m.name || m.username}
                                     </p>
                                     {m.email ? (
-                                      <p className="truncate text-[11px] text-zinc-400">
+                                      <p className="truncate text-[11px] text-ink-muted">
                                         {m.email}
                                       </p>
                                     ) : m.username ? (
-                                      <p className="truncate text-[11px] text-zinc-400">
+                                      <p className="truncate text-[11px] text-ink-muted">
                                         @{m.username}
                                       </p>
                                     ) : null}
@@ -814,14 +809,14 @@ export function OnboardingDialog({
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900">
-                    <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
+                  <div className="rounded-xl border border-hairline bg-canvas shadow-soft">
+                    <div className="flex items-center gap-2 border-b border-hairline px-3 py-2.5">
                       <div className="size-6 rounded-full bg-white flex items-center justify-center overflow-hidden">
                         {commProvider?.logo ? (
                           <img src={commProvider.logo} alt="" className="size-4 object-contain" />
                         ) : null}
                       </div>
-                      <p className="truncate text-xs font-medium text-white">
+                      <p className="truncate text-xs font-medium text-ink">
                         {commProvider?.name ?? selectedComm}
                       </p>
                     </div>
@@ -831,10 +826,10 @@ export function OnboardingDialog({
                         <div className="space-y-2 p-2">
                           {[0, 1, 2].map((i) => (
                             <div key={i} className="flex animate-pulse items-center gap-3">
-                              <div className="size-8 rounded-full bg-zinc-800" />
+                              <div className="size-8 rounded-full bg-hairline" />
                               <div className="space-y-1.5">
-                                <div className="h-3 w-24 rounded bg-zinc-800" />
-                                <div className="h-2.5 w-16 rounded bg-zinc-800/60" />
+                                <div className="h-3 w-24 rounded bg-hairline" />
+                                <div className="h-2.5 w-16 rounded bg-hairline/60" />
                               </div>
                             </div>
                           ))}
@@ -844,9 +839,9 @@ export function OnboardingDialog({
                           Couldn&apos;t load members. Please reconnect in Settings.
                         </p>
                       ) : commMembers.length === 0 ? (
-                        <p className="p-3 text-xs text-zinc-500">No members found.</p>
+                        <p className="p-3 text-xs text-ink-muted">No members found.</p>
                       ) : (
-                        <ul className="divide-y divide-zinc-800">
+                        <ul className="divide-y divide-hairline">
                           {commMembers.map((m) => {
                             const selected = pendingComm === m.id;
                             const matched = matchedIds.has(m.id);
@@ -868,20 +863,20 @@ export function OnboardingDialog({
                                       className="size-8 rounded-full object-cover"
                                     />
                                   ) : (
-                                    <div className="flex size-8 items-center justify-center rounded-full bg-zinc-800 text-xs font-medium text-zinc-300">
+                                    <div className="flex size-8 items-center justify-center rounded-full bg-hairline text-xs font-medium text-ink">
                                       {(m.name || m.username || "?")[0]?.toUpperCase()}
                                     </div>
                                   )}
                                   <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm text-white">
+                                    <p className="truncate text-sm text-ink">
                                       {m.name || m.username}
                                     </p>
                                     {m.email ? (
-                                      <p className="truncate text-[11px] text-zinc-400">
+                                      <p className="truncate text-[11px] text-ink-muted">
                                         {m.email}
                                       </p>
                                     ) : m.username ? (
-                                      <p className="truncate text-[11px] text-zinc-400">
+                                      <p className="truncate text-[11px] text-ink-muted">
                                         @{m.username}
                                       </p>
                                     ) : null}
@@ -906,7 +901,7 @@ export function OnboardingDialog({
 
         <div className="flex gap-2 pt-4">
           <Button
-            className="flex-1 bg-indigo-600 hover:bg-indigo-500"
+            className="flex-1"
             onClick={next}
             disabled={
               Boolean(connectingProvider) ||
@@ -928,9 +923,9 @@ export function OnboardingDialog({
           <Button
             variant="outline"
             className="
-              border-zinc-800
+              border-hairline
               bg-transparent
-              text-zinc-400
+              text-ink-muted
             "
             onClick={skip}
           >

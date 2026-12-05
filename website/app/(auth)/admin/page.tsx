@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ComponentType, CSSProperties } from "react";
 import { useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   AreaChart,
   Area,
@@ -38,10 +39,12 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
+import { ProjectsTable, type ProjectItem } from "@/components/ProjectsTable";
+import { CreateProjectSheet } from "@/components/CreateProjectSheet";
 import {
-  useCurrentUser,
-  useSubmitOnboardingMutation,
-  useIntegrations,
+  useGetCurrentUserQuery,
+  submitOnboardingMutation,
+  useListIntegrationsQuery,
 } from "@/lib/api/@tanstack/react-query.gen";
 import { integrationProviders, formatExpiry } from "@/lib/integrations";
 import { Orb } from "@/components/landing/orb";
@@ -131,10 +134,11 @@ function StatCard({
 }
 
 export default function DashboardPage() {
-  const { data: user, isPending: userLoading } = useCurrentUser();
-  const { data: integrationsData } = useIntegrations();
+  const { data: user, isPending: userLoading } = useGetCurrentUserQuery();
+  const { data: integrationsData } = useListIntegrationsQuery();
   const [onboarding, setOnboarding] = useState(true);
-  const onboardingMutation = useSubmitOnboardingMutation();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const onboardingMutation = useMutation(submitOnboardingMutation());
 
   const firstName = user?.name?.split(" ")[0] ?? "there";
 
@@ -145,6 +149,23 @@ export default function DashboardPage() {
     }
     return map;
   }, [integrationsData]);
+
+  const projectItems = useMemo<ProjectItem[]>(
+    () =>
+      projects.map((p) => ({
+        id: p.id,
+        name: p.name,
+        pmProvider: "jira",
+        pmIdentifier: p.teamName ?? p.id,
+        commProvider: "slack",
+        commIdentifier: `#${(p.teamName ?? "general").toLowerCase()}`,
+        members: p.team.map((member, i) => ({
+          id: `${p.id}-${i}`,
+          name: member,
+        })),
+      })),
+    []
+  );
 
   return (
     <>
@@ -177,7 +198,7 @@ export default function DashboardPage() {
             </h1>
             <p className="mt-3 max-w-xl text-sm text-white/80">
               Adoption is climbing and two integrations need attention. Priya
-              is carrying 4 active workstreams. The MS Teams token expires in 3
+              is carrying 4 active workstreams. The Jira token expires in 3
               days.
             </p>
 
@@ -574,6 +595,22 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Projects Table */}
+      <div className="space-y-4 pt-3">
+        <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">
+          Project Overview
+        </h2>
+        <ProjectsTable
+          projects={projectItems}
+          onNewProject={() => setIsCreateOpen(true)}
+        />
+      </div>
+
+      <CreateProjectSheet
+        open={isCreateOpen}
+        onOpenChange={setIsCreateOpen}
+      />
 
       <OnboardingDialog
         open={!userLoading && onboarding && !user?.onboarding_completed}

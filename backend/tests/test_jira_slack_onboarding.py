@@ -215,7 +215,9 @@ def test_integrations_list_channels_slack():
     res = _run(mock_coro())
     assert res["provider"] == "slack"
     assert res["account_name"] == "slack-workspace"
-    assert res["scopes"] == [{"id": "C1", "name": "general", "parent_id": "T1"}]
+    assert res["scopes"] == [
+        {"id": "C1", "name": "general", "parent_id": "T1", "parent_name": None}
+    ]
 
 
 # 6. Project Resolution Tests

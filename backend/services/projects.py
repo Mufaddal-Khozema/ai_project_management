@@ -16,8 +16,7 @@ from repositories import (
     user_repo,
     workspace_repo,
 )
-from schemas.project import UpsertProjectRequest
-from services.scrum_master import sync_ambient_channel
+from schemas.project import ProjectResponse, UpsertProjectRequest
 
 logger = structlog.get_logger(__name__)
 
@@ -132,6 +131,7 @@ async def save_mapping(
     project_id: str,
     comm_provider: str,
     channel_id: str,
+    project_name_override: str | None = None,
     active: bool = True,
     voice_channel_id: str | None = None,
     ambient_enabled: bool = False,
@@ -140,9 +140,29 @@ async def save_mapping(
     """Validate a channel → project pair against the connected providers and store it."""
     validate_provider_pair(pm_provider, comm_provider)
 
-    project_name, project_slug = await _resolve_project(
+    # A communication channel is a globally addressable resource.  It must not
+    # be claimed by two workspaces, even though mappings are otherwise managed
+    # per workspace.
+    existing_channel = await project_repo.find_by_comm_channel(
+        comm_provider, channel_id
+    )
+    if existing_channel and existing_channel.workspace_id != workspace_id:
+        logger.warning(
+            "project channel already mapped in another workspace",
+            workspace_id=workspace_id,
+            existing_workspace_id=existing_channel.workspace_id,
+            comm_provider=comm_provider,
+            channel_id=channel_id,
+        )
+        raise HTTPException(
+            status_code=409,
+            detail="This channel is already being used in another workspace.",
+        )
+
+    resolved_project_name, project_slug = await _resolve_project(
         workspace_id, pm_provider, project_id
     )
+    project_name = project_name_override or resolved_project_name
     guild_id = await _resolve_guild(workspace_id, comm_provider, channel_id)
 
     # Voice is currently exclusive to Discord (Slack voice is disabled until Zoom integration)
@@ -184,33 +204,26 @@ async def save_mapping(
 
 
 async def upsert_mapping(
-    email: str, data: UpsertProjectRequest
-) -> dict[str, Any]:
-    workspace = await _workspace_for_user(email)
-    workspace_id = workspace["id"]
-    org_id = str(workspace.get("uuid") or workspace_id)
-    return await save_mapping(
+    data: UpsertProjectRequest, workspace_id: int
+) -> ProjectResponse:
+    row = await save_mapping(
         workspace_id=workspace_id,
         pm_provider=data.pm_provider,
         project_id=data.project_id,
+        project_name_override=data.project_name,
         comm_provider=data.comm_provider,
         channel_id=data.channel_id,
         active=data.active,
-        voice_channel_id=data.voice_channel_id,
-        ambient_enabled=data.ambient_enabled,
-        org_id=org_id,
     )
+    return ProjectResponse(**row)
 
 
-async def list_mappings(email: str) -> list[dict[str, Any]]:
-    workspace_id = await _workspace_id_for_user(email)
-    return await project_repo.list_by_workspace(workspace_id)
+async def list_mappings(workspace_id: int) -> list[ProjectResponse]:
+    rows = await project_repo.list_by_workspace(workspace_id)
+    return [ProjectResponse(**row) for row in rows]
 
 
-async def delete_mapping(email: str, uuid: str) -> None:
-    workspace = await _workspace_for_user(email)
-    workspace_id = workspace["id"]
-    existing = await project_repo.find_by_uuid(workspace_id, uuid)
+async def delete_mapping(uuid: str, workspace_id: int) -> None:
     deleted = await project_repo.delete_by_uuid(workspace_id, uuid)
     if not deleted:
         raise HTTPException(status_code=404, detail="Mapping not found")

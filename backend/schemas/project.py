@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class UpsertProjectRequest(BaseModel):
+    project_name: str | None = Field(default=None, max_length=255)
     pm_provider: Literal["taiga", "jira"] = "taiga"
     project_id: str = Field(min_length=1, max_length=255)
     comm_provider: Literal["discord", "slack"] = "discord"

@@ -45,6 +45,12 @@ async function authFetch(
   if (input instanceof Request) {
     url = input.url;
     const headers = new Headers(input.headers);
+    if (typeof window !== "undefined") {
+      const workspaceId = localStorage.getItem(StorageKeys.WORKSPACE_ID);
+      if (workspaceId && !headers.has("X-Workspace-Id")) {
+        headers.set("X-Workspace-Id", workspaceId);
+      }
+    }
     let body: BodyInit | null | undefined;
     if (input.method !== "GET" && input.method !== "HEAD") {
       body = await input.clone().text();
@@ -57,7 +63,14 @@ async function authFetch(
     };
   } else {
     url = input;
-    requestInit = { credentials: "include", ...init };
+    const headers = new Headers(init?.headers ?? {});
+    if (typeof window !== "undefined") {
+      const workspaceId = localStorage.getItem(StorageKeys.WORKSPACE_ID);
+      if (workspaceId && !headers.has("X-Workspace-Id")) {
+        headers.set("X-Workspace-Id", workspaceId);
+      }
+    }
+    requestInit = { credentials: "include", ...init, headers };
   }
 
   const response = await fetch(url, requestInit);

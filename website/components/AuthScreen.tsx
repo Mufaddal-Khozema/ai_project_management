@@ -4,7 +4,11 @@ import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useSendOtpMutation, useVerifyOtpMutation } from "@/lib/api/@tanstack/react-query.gen";
+import { useMutation } from "@tanstack/react-query";
+import {
+  sendOtpMutation as sendOtpMutationOptions,
+  verifyOtpMutation as verifyOtpMutationOptions,
+} from "@/lib/api/@tanstack/react-query.gen";
 import { getCurrentUser } from "@/lib/api/sdk.gen";
 import { establishSession } from "@/lib/api";
 import { API_URL, StorageKeys } from "@/constants";
@@ -52,11 +56,14 @@ export default function AuthScreen({ mode }: { mode: AuthScreenMode }) {
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
 
-  const sendOtpMutation = useSendOtpMutation();
-  const verifyOtpMutation = useVerifyOtpMutation();
+  const sendOtpMutation = useMutation(sendOtpMutationOptions());
+  const verifyOtpMutation = useMutation(verifyOtpMutationOptions());
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const getPostAuthPath = async () => {
+    if (isSignin) {
+      return "/admin";
+    }
     try {
       const { data } = await getCurrentUser();
       return data?.has_subscription ? "/admin?onboarding=1" : "/plans";
@@ -324,7 +331,8 @@ export default function AuthScreen({ mode }: { mode: AuthScreenMode }) {
                     type="button"
                     className={socialBtnCls}
                     onClick={() => {
-                      window.location.href = `${API_URL}/api/auth/google/login`;
+                      const redirect = isSignin ? "/signin" : "/signup";
+                      window.location.href = `${API_URL}/api/auth/google/login?redirect=${encodeURIComponent(redirect)}`;
                     }}
                     disabled={oauthLoading}
                   >
@@ -345,7 +353,8 @@ export default function AuthScreen({ mode }: { mode: AuthScreenMode }) {
                     type="button"
                     className={socialBtnCls}
                     onClick={() => {
-                      window.location.href = `${API_URL}/api/auth/github/login`;
+                      const redirect = isSignin ? "/signin" : "/signup";
+                      window.location.href = `${API_URL}/api/auth/github/login?redirect=${encodeURIComponent(redirect)}`;
                     }}
                     disabled={oauthLoading}
                   >

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Settings, LogOut } from "lucide-react";
-import { useCurrentUser } from "@/lib/api/@tanstack/react-query.gen";
+import { useGetCurrentUserQuery } from "@/lib/api/@tanstack/react-query.gen";
 import { StorageKeys } from "@/constants";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -28,7 +28,7 @@ function getInitials(name: string | null | undefined, email: string): string {
 }
 
 export function UserMenu() {
-  const { data: user, isLoading } = useCurrentUser();
+  const { data: user, isLoading } = useGetCurrentUserQuery();
   const router = useRouter();
 
   const handleLogout = () => {

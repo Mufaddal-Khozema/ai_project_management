@@ -56,6 +56,7 @@ class IntegrationScope(BaseModel):
     id: str
     name: str
     parent_id: str | None = None
+    parent_name: str | None = None
 
 
 class IntegrationScopesResponse(BaseModel):

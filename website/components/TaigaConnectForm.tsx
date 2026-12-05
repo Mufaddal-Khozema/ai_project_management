@@ -7,17 +7,15 @@ import { Button } from "@/components/ui/button";
 interface Props {
   onConnect: (username: string, password: string) => Promise<void>;
   connecting: boolean;
-  dark?: boolean;
 }
 
-export function TaigaConnectForm({ onConnect, connecting, dark }: Props) {
+export function TaigaConnectForm({ onConnect, connecting }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const inputClass = dark
-    ? "h-8 w-32 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-white placeholder:text-zinc-500"
-    : "h-8 w-32 rounded-md border border-border bg-card px-2 text-xs text-card-foreground placeholder:text-muted-foreground";
+  const inputClass =
+    "h-8 w-32 rounded-md border border-hairline bg-canvas px-2 text-xs text-ink shadow-press placeholder:text-ink-muted";
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -53,7 +51,7 @@ export function TaigaConnectForm({ onConnect, connecting, dark }: Props) {
         </Button>
       </div>
       {error && (
-        <p className={`text-xs ${dark ? "text-red-400" : "text-[var(--color-warning)]"}`}>
+        <p className="text-xs text-[var(--color-danger)]">
           {error}
         </p>
       )}

@@ -312,7 +312,7 @@ def test_list_discord_channels_only_text_rooms(monkeypatch):
         oauth.list_discord_channels("user-tok", "bot-tok")
     )
     assert result == [
-        {"id": "10", "name": "general", "guild_id": "1"},
+        {"id": "10", "name": "general", "guild_id": "1", "guild_name": "Server"},
     ]
 
 
