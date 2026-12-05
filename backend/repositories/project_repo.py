@@ -86,6 +86,22 @@ async def list_by_workspace(workspace_id: int) -> list[dict[str, Any]]:
     )
 
 
+async def find_by_pm_project(
+    workspace_id: int, pm_provider: str, project_id: str
+) -> dict[str, Any] | None:
+    rows = await (
+        Project.select()
+        .where(
+            Project.workspace_id == workspace_id,
+            Project.deleted_at.is_null(),
+            Project.pm_provider == pm_provider,
+            Project.project_id == project_id,
+        )
+        .run()
+    )
+    return rows[0] if rows else None
+
+
 async def upsert(
     workspace_id: int,
     pm_provider: str,
@@ -99,8 +115,8 @@ async def upsert(
     voice_channel_id: str | None = None,
     ambient_enabled: bool = False,
 ) -> dict[str, Any]:
-    existing = await find_by_workspace_channel(
-        workspace_id, comm_provider, channel_id
+    existing = await find_by_pm_project(
+        workspace_id, pm_provider, project_id
     )
     if existing:
         row = await (
@@ -110,6 +126,8 @@ async def upsert(
                     Project.project_id: project_id,
                     Project.project_name: project_name,
                     Project.project_slug: project_slug,
+                    Project.comm_provider: comm_provider,
+                    Project.channel_id: channel_id,
                     Project.guild_id: guild_id,
                     Project.voice_channel_id: voice_channel_id,
                     Project.ambient_enabled: ambient_enabled,

@@ -6,6 +6,7 @@ import structlog
 from litestar.exceptions import HTTPException
 
 from lib import identity_cache
+from lib.tables import Workspace
 from repositories import (
     external_identity_repo,
     integration_repo,
@@ -71,17 +72,27 @@ async def resolve_identity(
         user = await user_repo.find_by_id(link.user_id)
         if user is not None:
             workspace = await workspace_repo.find_by_member_id(user.id)
+            if workspace is None:
+                owned = await workspace_repo.find_by_user_id(user.id)
+                if owned is not None:
+                    workspace = Workspace(**owned) if isinstance(owned, dict) else owned
             if workspace and channel_id:
                 project = await project_repo.find_by_channel(
                     workspace.id, normalized, channel_id, guild_id
                 )
 
-    # Fallback for headless / background workers resolving by channel
-    if (workspace is None or user is None) and channel_id:
-        project = await project_repo.find_by_comm_channel(normalized, channel_id, guild_id)
-        if project is not None:
-            workspace = await workspace_repo.find_by_id(project.workspace_id)
-            if workspace is not None:
+    # A communication channel is owned by at most one active project globally.
+    # If the user's primary/member workspace has no mapping for this channel
+    # (e.g. multi-workspace users or headless channel resolution), resolve the
+    # channel's owning project and workspace directly.
+    if project is None and channel_id:
+        channel_project = await project_repo.find_by_comm_channel(
+            normalized, channel_id, guild_id
+        )
+        if channel_project is not None:
+            project = channel_project
+            workspace = await workspace_repo.find_by_id(channel_project.workspace_id)
+            if user is None and workspace is not None:
                 user = await user_repo.find_by_id(workspace.user_id)
 
     if user is None:

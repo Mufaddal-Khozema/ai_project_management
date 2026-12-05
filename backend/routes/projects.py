@@ -53,6 +53,22 @@ async def upsert_project(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@get(
+    "/projects/{uuid:str}",
+    sync_to_thread=False,
+    operation_id="getProjectMapping",
+    dependencies={"workspace": Provide(provide_workspace)},
+)
+async def get_project(uuid: str, workspace: Workspace) -> ProjectResponse:
+    try:
+        return await project_service.get_mapping(uuid, workspace.id)
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("project mapping get failed")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @delete(
     "/projects/{uuid:str}",
     sync_to_thread=False,
@@ -73,6 +89,6 @@ async def delete_project(uuid: str, workspace: Workspace) -> DeleteProjectRespon
 
 router = Router(
     path="",
-    route_handlers=[list_projects, upsert_project, delete_project],
+    route_handlers=[list_projects, upsert_project, get_project, delete_project],
     tags=["projects"],
 )

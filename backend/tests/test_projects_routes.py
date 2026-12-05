@@ -94,12 +94,14 @@ def test_upsert_project_returns_mapping(client, monkeypatch):
 
 
 def test_upsert_project_with_voice_channel(client, monkeypatch):
-    async def fake_upsert(email, data):
-        return _row(
-            project_id=data.project_id,
-            channel_id=data.channel_id,
-            voice_channel_id=data.voice_channel_id,
-            ambient_enabled=data.ambient_enabled,
+    async def fake_upsert(data, workspace_id):
+        return ProjectResponse(
+            **_row(
+                project_id=data.project_id,
+                channel_id=data.channel_id,
+                voice_channel_id=data.voice_channel_id,
+                ambient_enabled=data.ambient_enabled,
+            )
         )
 
     monkeypatch.setattr(project_service, "upsert_mapping", fake_upsert)
@@ -119,6 +121,27 @@ def test_upsert_project_with_voice_channel(client, monkeypatch):
     body = r.json()
     assert body["voice_channel_id"] == "400"
     assert body["ambient_enabled"] is True
+
+
+def test_get_project_returns_mapping(client, monkeypatch):
+    async def fake_get(uuid, workspace_id):
+        return ProjectResponse(**_row(uuid=uuid))
+
+    monkeypatch.setattr(project_service, "get_mapping", fake_get)
+    r = client.get(f"/api/projects/{TEST_UUID}", headers=_auth_headers())
+    assert r.status_code == 200, r.text
+    assert r.json()["uuid"] == TEST_UUID
+
+
+def test_get_project_not_found(client, monkeypatch):
+    from litestar.exceptions import HTTPException
+
+    async def fake_get(uuid, workspace_id):
+        raise HTTPException(status_code=404, detail="Project mapping not found")
+
+    monkeypatch.setattr(project_service, "get_mapping", fake_get)
+    r = client.get(f"/api/projects/{TEST_UUID}", headers=_auth_headers())
+    assert r.status_code == 404
 
 
 def test_upsert_project_validates_body(client):

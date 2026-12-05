@@ -237,10 +237,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS email_log_user_id_email_type_entity_id_idx
 ON email_log (user_id, email_type, entity_id);
 """
 
-CREATE_PROJECTS_WORKSPACE_COMM_CHANNEL_UNIQUE_DDL = """
-CREATE UNIQUE INDEX IF NOT EXISTS projects_workspace_comm_channel_idx
+CREATE_PROJECTS_COMM_CHANNEL_UNIQUE_DDL = """
+CREATE UNIQUE INDEX IF NOT EXISTS projects_comm_channel_idx
 ON projects (comm_provider, channel_id)
 WHERE active = TRUE;
+"""
+
+DEDUPLICATE_PROJECTS_DDL = """
+DELETE FROM projects a
+USING projects b
+WHERE a.id < b.id
+  AND a.workspace_id = b.workspace_id
+  AND a.pm_provider = b.pm_provider
+  AND a.project_id = b.project_id;
+"""
+
+CREATE_PROJECTS_WORKSPACE_PM_PROJECT_UNIQUE_DDL = """
+CREATE UNIQUE INDEX IF NOT EXISTS projects_workspace_pm_project_idx
+ON projects (workspace_id, pm_provider, project_id);
 """
 
 CREATE_USER_ACCOUNT_STATUS_DDL = """
@@ -273,7 +287,18 @@ async def create_email_log_index() -> None:
 
 
 async def create_projects_index() -> None:
-    await DB.run_ddl(CREATE_PROJECTS_WORKSPACE_COMM_CHANNEL_UNIQUE_DDL, in_pool=False)
+    try:
+        await DB.run_ddl(CREATE_PROJECTS_COMM_CHANNEL_UNIQUE_DDL, in_pool=False)
+    except Exception:
+        pass
+    try:
+        await DB.run_ddl(DEDUPLICATE_PROJECTS_DDL, in_pool=False)
+    except Exception:
+        pass
+    try:
+        await DB.run_ddl(CREATE_PROJECTS_WORKSPACE_PM_PROJECT_UNIQUE_DDL, in_pool=False)
+    except Exception:
+        pass
 
 
 async def create_all_tables() -> None:

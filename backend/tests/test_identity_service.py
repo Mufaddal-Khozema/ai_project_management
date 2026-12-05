@@ -74,6 +74,12 @@ def _wire(
     async def fake_project_mapping(workspace_id, comm_provider, channel_id, guild_id=None):
         return None
 
+    async def fake_comm_channel_mapping(comm_provider, channel_id, guild_id=None):
+        return None
+
+    async def fake_workspace_by_id(workspace_id):
+        return Workspace(**workspace) if workspace is not None else None
+
     async def fake_integrations(ws):
         return [
             row if isinstance(row, Integration) else Integration(**row)
@@ -87,9 +93,11 @@ def _wire(
     monkeypatch.setattr(identity_service.user_repo, "find_by_id", fake_user)
     monkeypatch.setattr(identity_service.workspace_repo, "find_by_user_id", fake_workspace_by_user)
     monkeypatch.setattr(identity_service.workspace_repo, "find_by_member_id", fake_workspace_by_member)
+    monkeypatch.setattr(identity_service.workspace_repo, "find_by_id", fake_workspace_by_id)
     monkeypatch.setattr(identity_service.integration_repo, "list_by_workspace", fake_integrations)
     monkeypatch.setattr(identity_service.payment_repo, "find_by_user_id", fake_subscription)
     monkeypatch.setattr(identity_service.project_repo, "find_by_channel", fake_project_mapping)
+    monkeypatch.setattr(identity_service.project_repo, "find_by_comm_channel", fake_comm_channel_mapping)
     return calls
 
 
@@ -250,3 +258,56 @@ async def test_resolve_caches_project_per_channel(monkeypatch):
     )
     assert second.project.project_id == "11"
     assert calls["link"] == 2
+
+
+async def test_resolve_switches_to_channel_owning_workspace_for_multi_workspace_user(monkeypatch):
+    _map_wire(monkeypatch, mapping=None)
+
+    owning_workspace = Workspace(
+        id=12,
+        uuid="7518aa9f-bdd2-4abf-aaff-21cf5919541a",
+        user_id=99,
+        company_name="Testing Industry",
+        onboarding_completed_at=datetime(2024, 1, 1),
+    )
+
+    async def fake_comm_channel(comm_provider, channel_id, guild_id=None):
+        return Project(
+            workspace_id=12,
+            pm_provider="jira",
+            project_id="10000",
+            project_name="AI Project Management",
+            project_slug="SCRUM",
+            comm_provider="discord",
+            guild_id="g1",
+            channel_id="c-jira",
+        )
+
+    async def fake_ws_by_id(ws_id):
+        return owning_workspace if ws_id == 12 else None
+
+    async def fake_integrations(ws_id):
+        if ws_id == 12:
+            return [
+                Integration(
+                    workspace_id=12,
+                    provider="jira",
+                    account_name=None,
+                    status="connected",
+                    token_encrypted="jira-enc",
+                )
+            ]
+        return []
+
+    monkeypatch.setattr(identity_service.project_repo, "find_by_comm_channel", fake_comm_channel)
+    monkeypatch.setattr(identity_service.workspace_repo, "find_by_id", fake_ws_by_id)
+    monkeypatch.setattr(identity_service.integration_repo, "list_by_workspace", fake_integrations)
+
+    result = await identity_service.resolve_identity(
+        "discord", "123", guild_id="g1", channel_id="c-jira"
+    )
+    assert result.workspace.company_name == "Testing Industry"
+    assert result.project is not None
+    assert result.project.provider == "jira"
+    assert result.project.project_slug == "SCRUM"
+    assert [i.provider for i in result.integrations] == ["jira"]

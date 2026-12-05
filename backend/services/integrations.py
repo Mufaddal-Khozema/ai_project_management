@@ -444,12 +444,18 @@ async def list_channels(email: str, provider: str, channel_type: str = "text") -
         raise HTTPException(status_code=400, detail=f"Channels not supported for provider: {provider}")
     row, payload = await _scope_credentials(email, provider)
     access_token = payload.get("access_token") or ""
+    normalized_type = "voice" if channel_type == "voice" else "text"
 
     async def load_channels():
         if provider == "discord":
+            channel_types = (2,) if normalized_type == "voice" else (0,)
             channels = await _provider_call(
                 provider,
-                oauth.list_discord_channels(access_token, settings.discord_bot_token),
+                oauth.list_discord_channels(
+                    access_token,
+                    settings.discord_bot_token,
+                    channel_types=channel_types,
+                ),
             )
             return [
                 {
@@ -476,7 +482,13 @@ async def list_channels(email: str, provider: str, channel_type: str = "text") -
             ]
         raise HTTPException(status_code=400, detail=f"Channels not supported for provider: {provider}")
 
-    key = cache_key(row["workspace_id"], provider, access_token, "channels")
+    key = cache_key(
+        row.get("workspace_id") or 0,
+        provider,
+        access_token,
+        "channels",
+        normalized_type,
+    )
     scopes = await get_or_load(key, load_channels)
     return {"provider": provider, "account_name": row.get("account_name"), "scopes": scopes}
 

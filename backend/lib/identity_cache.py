@@ -95,3 +95,18 @@ async def cache_invalidate(provider: str, external_id: str) -> None:
             await client.delete(key)
     except redis.RedisError:
         logger.warning("redis delete failed")
+
+
+async def cache_invalidate_channel(provider: str, channel_id: str | None) -> None:
+    """Drop cached resolve responses referencing a communication channel."""
+    if not channel_id:
+        return
+    client = await _get_redis()
+    if client is None:
+        return
+    try:
+        pattern = f"{CACHE_PREFIX}:{provider.strip().lower()}:*:{channel_id}"
+        async for key in client.scan_iter(match=pattern):
+            await client.delete(key)
+    except redis.RedisError:
+        logger.warning("redis channel delete failed")

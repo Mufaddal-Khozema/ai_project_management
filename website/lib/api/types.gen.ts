@@ -269,6 +269,8 @@ export type ProjectResponse = {
     comm_provider: string;
     guild_id?: string | null;
     channel_id: string;
+    voice_channel_id?: string | null;
+    ambient_enabled?: boolean;
     active: boolean;
     created_on: string;
     updated_on: string;
@@ -390,6 +392,8 @@ export type UpsertProjectRequest = {
     comm_provider?: 'discord' | 'slack';
     channel_id: string;
     active?: boolean;
+    voice_channel_id?: string | null;
+    ambient_enabled?: boolean;
 };
 
 /**
@@ -1221,7 +1225,9 @@ export type ListChannelsData = {
     path: {
         provider: string;
     };
-    query?: never;
+    query?: {
+        type?: 'text' | 'voice';
+    };
     url: '/api/integrations/{provider}/channels';
 };
 

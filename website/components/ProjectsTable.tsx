@@ -7,9 +7,13 @@ import {
   MoreVertical,
   Pencil,
   PauseCircle,
+  PlayCircle,
   Archive,
+  Volume2,
+  Bot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PlatformTag } from "@/components/PlatformTag";
 import {
@@ -27,12 +31,17 @@ export interface ProjectMember {
 }
 
 export interface ProjectItem {
+  uuid?: string;
   id: string;
   name: string;
   pmProvider: string;
   pmIdentifier: string;
   commProvider: string;
   commIdentifier: string;
+  channelId?: string;
+  voiceChannelId?: string | null;
+  ambientEnabled?: boolean;
+  active?: boolean;
   members: ProjectMember[];
 }
 
@@ -85,12 +94,18 @@ function MemberAvatar({
 export function ProjectsTable({
   projects,
   onNewProject,
+  onSelectProject,
   onEditProject,
+  onToggleActive,
+  onArchiveProject,
   isLoading = false,
 }: {
   projects: ProjectItem[];
   onNewProject?: () => void;
+  onSelectProject?: (project: ProjectItem) => void;
   onEditProject?: (project: ProjectItem) => void;
+  onToggleActive?: (project: ProjectItem) => void;
+  onArchiveProject?: (project: ProjectItem) => void;
   isLoading?: boolean;
 }) {
   const [search, setSearch] = useState("");
@@ -165,19 +180,47 @@ export function ProjectsTable({
             {filtered.map((p) => (
               <tr
                 key={`${p.pmProvider}-${p.id}`}
-                className="group transition-colors"
+                onClick={() => onSelectProject?.(p)}
+                className={cn(
+                  "group transition-colors",
+                  onSelectProject && "cursor-pointer",
+                )}
               >
                 {/* Project */}
                 <td className="rounded-l-2xl bg-white/40 px-3.5 py-[3px] align-middle transition-colors group-hover:bg-[#6d5ef0]/10 dark:bg-white/[0.04]">
-                  <span className="font-semibold text-ink">{p.name}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-ink">{p.name}</span>
+                    {p.active === false && (
+                      <Badge variant="outline" className="text-[10px] text-ink-muted">
+                        Inactive
+                      </Badge>
+                    )}
+                  </div>
                 </td>
 
                 {/* Communication */}
                 <td className="bg-white/40 px-3.5 py-[3px] align-middle transition-colors group-hover:bg-[#6d5ef0]/10 dark:bg-white/[0.04]">
-                  <PlatformTag
-                    provider={p.commProvider}
-                    identifier={p.commIdentifier}
-                  />
+                  <div className="flex flex-col gap-0.5 py-1">
+                    <PlatformTag
+                      provider={p.commProvider}
+                      identifier={p.commIdentifier}
+                    />
+                    {p.voiceChannelId && (
+                      <div className="flex items-center gap-1.5 pl-7 text-[11px] text-indigo-400">
+                        <Volume2 size={11} />
+                        <span>Voice linked</span>
+                        {p.ambientEnabled && (
+                          <Badge
+                            variant="outline"
+                            className="border-indigo-500/30 bg-indigo-500/10 px-1 py-0 text-[9px] text-indigo-300"
+                          >
+                            <Bot size={9} className="mr-0.5" />
+                            Ambient AI
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </td>
 
                 {/* Project management */}
@@ -213,7 +256,10 @@ export function ProjectsTable({
                 </td>
 
                 {/* Actions */}
-                <td className="rounded-r-2xl bg-white/40 px-3.5 py-[3px] align-middle text-right transition-colors group-hover:bg-[#6d5ef0]/10 dark:bg-white/[0.04]">
+                <td
+                  onClick={(e) => e.stopPropagation()}
+                  className="rounded-r-2xl bg-white/40 px-3.5 py-[3px] align-middle text-right transition-colors group-hover:bg-[#6d5ef0]/10 dark:bg-white/[0.04]"
+                >
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-label="Actions"
@@ -232,13 +278,26 @@ export function ProjectsTable({
                         <Pencil size={14} className="text-ink-muted" />
                         Edit
                       </DropdownMenuItem>
-                      <DropdownMenuItem className="gap-2 rounded-xl text-xs font-medium">
-                        <PauseCircle size={14} className="text-ink-muted" />
-                        Inactive
+                      <DropdownMenuItem
+                        onClick={() => onToggleActive?.(p)}
+                        className="gap-2 rounded-xl text-xs font-medium"
+                      >
+                        {p.active === false ? (
+                          <>
+                            <PlayCircle size={14} className="text-emerald-400" />
+                            Activate
+                          </>
+                        ) : (
+                          <>
+                            <PauseCircle size={14} className="text-ink-muted" />
+                            Inactive
+                          </>
+                        )}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"
+                        onClick={() => onArchiveProject?.(p)}
                         className="gap-2 rounded-xl text-xs font-medium text-[#e0555a]"
                       >
                         <Archive size={14} />
