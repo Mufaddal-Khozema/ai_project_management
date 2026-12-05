@@ -73,9 +73,24 @@ async function authFetch(
     requestInit = { credentials: "include", ...init, headers };
   }
 
+  // Ensure Authorization header is present if token exists in localStorage
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem(StorageKeys.TOKEN);
+    const headers = new Headers(requestInit.headers);
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+      requestInit.headers = headers;
+    }
+  }
+
   const response = await fetch(url, requestInit);
 
   if (response.status === 401) {
+    const urlStr = typeof url === "string" ? url : url instanceof URL ? url.toString() : "";
+    if (urlStr.includes("/api/auth/")) {
+      return response;
+    }
+
     const token = localStorage.getItem(StorageKeys.TOKEN);
     if (!token) return response;
 

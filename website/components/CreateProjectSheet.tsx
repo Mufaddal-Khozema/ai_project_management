@@ -23,8 +23,9 @@ import {
   listChannelsOptions,
   listProjectsQueryKey,
 } from "@/lib/api/@tanstack/react-query.gen";
-import { client } from "@/lib/api/client.gen";
-import { Check, Loader2, X, AlertCircle } from "lucide-react";
+import { client } from "@/lib/api";
+import { Check, Loader2, X, AlertCircle, Volume2, Bot, Sparkles, Lock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { integrationProviderById } from "@/lib/integrations";
 
 function ProviderIcon({ provider }: { provider: string }) {
@@ -49,6 +50,8 @@ export interface UpsertProjectInput {
   project_id: string;
   comm_provider: "slack" | "discord";
   channel_id: string;
+  voice_channel_id?: string | null;
+  ambient_enabled?: boolean;
   active: boolean;
 }
 
@@ -59,7 +62,10 @@ export interface ProjectMappingItem {
   project_name?: string | null;
   project_slug?: string | null;
   comm_provider: string;
+  guild_id?: string | null;
   channel_id: string;
+  voice_channel_id?: string | null;
+  ambient_enabled?: boolean;
   active: boolean;
 }
 
@@ -100,8 +106,15 @@ export function CreateProjectSheet({
   const [projectName, setProjectName] = useState<string>("");
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [selectedChannelName, setSelectedChannelName] = useState<string>("");
+  const [selectedVoiceChannelId, setSelectedVoiceChannelId] = useState<string>("");
+  const [ambientEnabled, setAmbientEnabled] = useState<boolean>(false);
   const [activeSync, setActiveSync] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const voiceFeatureEnabled =
+    typeof process !== "undefined"
+      ? process.env.NEXT_PUBLIC_VOICE_FEATURE_ENABLED !== "false"
+      : true;
 
   // Integrations query
   const { data: integrationsData } = useListIntegrationsQuery();
@@ -148,8 +161,12 @@ export function CreateProjectSheet({
     enabled: open && connectedProviders.has("slack"),
   });
   const discordChannelsQuery = useQuery({
-    ...listChannelsOptions({ path: { provider: "discord" } }),
+    ...listChannelsOptions({ path: { provider: "discord" }, query: { type: "text" } }),
     enabled: open && connectedProviders.has("discord"),
+  });
+  const discordVoiceChannelsQuery = useQuery({
+    ...listChannelsOptions({ path: { provider: "discord" }, query: { type: "voice" } }),
+    enabled: open && connectedProviders.has("discord") && commProvider === "discord" && voiceFeatureEnabled,
   });
 
   const projectsList = useMemo(
@@ -171,6 +188,15 @@ export function CreateProjectSheet({
   const isProjectsError = jiraProjectsQuery.isError || taigaProjectsQuery.isError;
   const isChannelsError = slackChannelsQuery.isError || discordChannelsQuery.isError;
 
+  const voiceChannelsList = useMemo(
+    () => discordVoiceChannelsQuery.data?.scopes ?? [],
+    [discordVoiceChannelsQuery.data?.scopes],
+  );
+  const selectedVoiceChannelName = useMemo(() => {
+    if (!selectedVoiceChannelId) return "";
+    return voiceChannelsList.find((c) => c.id === selectedVoiceChannelId)?.name ?? "";
+  }, [selectedVoiceChannelId, voiceChannelsList]);
+
   // Reset or initialize on open
   useEffect(() => {
     if (open) {
@@ -183,6 +209,8 @@ export function CreateProjectSheet({
         setProjectName(prefill.name ?? "");
         setSelectedChannelId(prefill.channel_id ?? null);
         setSelectedChannelName("");
+        setSelectedVoiceChannelId("");
+        setAmbientEnabled(false);
         setActiveSync(true);
       } else if (editProject) {
         if (editProject.pm_provider) {
@@ -201,7 +229,12 @@ export function CreateProjectSheet({
             setCommProvider(existing.comm_provider);
           }
           setSelectedChannelId(existing.channel_id);
+          setSelectedVoiceChannelId(existing.voice_channel_id || "");
+          setAmbientEnabled(Boolean(existing.ambient_enabled));
           setActiveSync(existing.active);
+        } else {
+          setSelectedVoiceChannelId("");
+          setAmbientEnabled(false);
         }
       } else {
         if (connectedProviders.has("taiga") && !connectedProviders.has("jira")) {
@@ -210,6 +243,8 @@ export function CreateProjectSheet({
         if (connectedProviders.has("discord") && !connectedProviders.has("slack")) {
           setCommProvider("discord");
         }
+        setSelectedVoiceChannelId("");
+        setAmbientEnabled(false);
       }
     } else {
       setSelectedProjectId(null);
@@ -217,8 +252,17 @@ export function CreateProjectSheet({
       setProjectName("");
       setSelectedChannelId(null);
       setSelectedChannelName("");
+      setSelectedVoiceChannelId("");
+      setAmbientEnabled(false);
     }
   }, [open, connectedProviders, editProject, mappingsData, prefill]);
+
+  useEffect(() => {
+    if (commProvider === "slack") {
+      setSelectedVoiceChannelId("");
+      setAmbientEnabled(false);
+    }
+  }, [commProvider]);
 
   // Sync channel name once channelsList loads or selectedChannelId changes
   useEffect(() => {
@@ -244,15 +288,24 @@ export function CreateProjectSheet({
   const upsertMutation = useMutation({
     mutationFn: async (payload: UpsertProjectInput) => {
       const response = await client.put({
+        security: [{ scheme: "bearer", type: "http" }],
         url: "/api/projects",
         body: payload,
       });
+      if (response.error) {
+        throw response.error;
+      }
       return response.data as ProjectMappingItem;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({
         queryKey: ["projectMappings"],
       });
+      if (data?.uuid) {
+        queryClient.invalidateQueries({
+          queryKey: ["projectMapping", data.uuid],
+        });
+      }
       queryClient.invalidateQueries({
         queryKey: listProjectsQueryKey({ path: { provider: pmProvider } }),
       });
@@ -276,6 +329,11 @@ export function CreateProjectSheet({
       project_id: selectedProjectId,
       comm_provider: commProvider,
       channel_id: selectedChannelId,
+      voice_channel_id: commProvider === "discord" ? selectedVoiceChannelId || null : null,
+      ambient_enabled:
+        commProvider === "discord" && Boolean(selectedVoiceChannelId)
+          ? ambientEnabled
+          : false,
       active: activeSync,
     });
   };
@@ -290,7 +348,7 @@ export function CreateProjectSheet({
         <SheetHeader className="p-0">
           <div className="flex items-center justify-between gap-3">
             <SheetTitle className="text-xl font-bold tracking-tight text-ink font-display">
-              Create project
+              {editProject ? "Edit project" : "Create project"}
             </SheetTitle>
             <div className="flex shrink-0 items-center gap-2">
             <Button
@@ -302,12 +360,12 @@ export function CreateProjectSheet({
               {upsertMutation.isPending ? (
                 <>
                   <Loader2 className="size-4 animate-spin mr-2" />
-                  Creating…
+                  {editProject ? "Saving…" : "Creating…"}
                 </>
               ) : (
                 <>
                   <Check className="size-4 mr-1.5" />
-                  Create project
+                  {editProject ? "Save changes" : "Create project"}
                 </>
               )}
             </Button>
@@ -531,6 +589,141 @@ export function CreateProjectSheet({
                 )}
               </div>
             </div>
+
+            {/* AI Voice & Daily Standups */}
+            {selectedChannelId && commProvider === "discord" && (
+              <div className="mt-2 rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-950/15 via-canvas to-canvas p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
+                      <Volume2 size={14} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-ink">AI Voice &amp; Daily Standups</p>
+                      <p className="text-[10px] text-ink-muted">Discord WebRTC — optional</p>
+                    </div>
+                  </div>
+                  {voiceFeatureEnabled ? (
+                    <Badge variant="outline" className="border-indigo-500/30 bg-indigo-500/10 text-indigo-400 text-[10px]">
+                      <Sparkles size={10} className="mr-1" />AI Ready
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-ink-muted text-[10px]">Disabled</Badge>
+                  )}
+                </div>
+
+                {voiceFeatureEnabled ? (
+                  <>
+                    {discordVoiceChannelsQuery.isLoading ? (
+                      <div className="h-10 rounded-xl bg-canvas shadow-press animate-pulse" />
+                    ) : (
+                      <Select
+                        value={selectedVoiceChannelId || "__none__"}
+                        onValueChange={(value) => {
+                          const next = !value || value === "__none__" ? "" : value;
+                          setSelectedVoiceChannelId(next);
+                          if (!next) setAmbientEnabled(false);
+                        }}
+                      >
+                        <SelectTrigger className="h-10 w-full rounded-xl border border-hairline bg-canvas py-2">
+                          <SelectValue placeholder="No voice channel (text only)">
+                            {selectedVoiceChannelId ? (
+                              <div className="flex min-w-0 items-center gap-2 text-left">
+                                <Volume2 className="size-3.5 shrink-0 text-indigo-400" />
+                                <span className="truncate text-sm font-semibold text-ink">
+                                  {selectedVoiceChannelName || selectedVoiceChannelId}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-ink-muted">No voice channel (text only)</span>
+                            )}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="w-[var(--anchor-width)]">
+                          <SelectItem value="__none__">
+                            <span className="text-ink-muted">No voice channel (text only)</span>
+                          </SelectItem>
+                          {voiceChannelsList.map((vc) => (
+                            <SelectItem key={vc.id} value={vc.id}>
+                              <div className="flex min-w-0 items-center gap-2 text-left">
+                                <Volume2 className="size-3.5 shrink-0 text-indigo-400" />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold">{vc.name}</p>
+                                  <p className="text-xs text-ink-muted">{vc.id}</p>
+                                </div>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+
+                    <div
+                      className={`flex items-start justify-between rounded-xl border p-3 transition-colors ${
+                        !selectedVoiceChannelId
+                          ? "border-hairline/60 bg-canvas/30 opacity-60"
+                          : "border-indigo-500/20 bg-indigo-500/[0.04]"
+                      }`}
+                    >
+                      <div className="space-y-0.5 pr-3">
+                        <div className="flex items-center gap-1.5">
+                          <Bot size={13} className="text-indigo-400" />
+                          <span className="text-xs font-medium text-ink">
+                            Always-On Ambient Voice Assistant
+                          </span>
+                          {ambientEnabled && selectedVoiceChannelId && (
+                            <span className="relative flex h-2 w-2">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-ink-muted leading-relaxed">
+                          AI bot resides in this voice channel to transcribe blockers and lead Daily Scrums.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ambientEnabled}
+                        disabled={!selectedVoiceChannelId}
+                        onClick={() => setAmbientEnabled((p) => !p)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                          ambientEnabled && selectedVoiceChannelId
+                            ? "bg-gradient-to-r from-indigo-500 to-purple-600"
+                            : "bg-hairline"
+                        } ${!selectedVoiceChannelId ? "cursor-not-allowed opacity-40" : ""}`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ${
+                            ambientEnabled && selectedVoiceChannelId ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-ink-muted">Voice standup capabilities are currently disabled.</p>
+                )}
+              </div>
+            )}
+
+            {selectedChannelId && commProvider === "slack" && (
+              <div className="mt-2 rounded-2xl border border-hairline/80 bg-canvas/40 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Lock size={13} className="text-amber-400" />
+                    <span className="text-xs font-semibold text-ink">AI Voice Standups (Zoom)</span>
+                  </div>
+                  <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-400 text-[10px]">
+                    Coming Soon
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-ink-muted leading-relaxed">
+                  Live audio scrum facilitation for Slack will be enabled with the upcoming Zoom integration.
+                </p>
+              </div>
+            )}
         </div>
 
         {errorMsg && (

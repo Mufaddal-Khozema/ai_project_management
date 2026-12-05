@@ -54,12 +54,13 @@ def decode_access_token(token: str) -> dict:
 
 def set_refresh_cookie(response: Response, email: str) -> Response:
     refresh_token = create_refresh_token(email)
+    is_secure = not settings.debug
     response.set_cookie(
         key=REFRESH_COOKIE_KEY,
         value=refresh_token,
         httponly=True,
-        samesite="none",
-        secure=True,
+        samesite="lax" if settings.debug else "none",
+        secure=is_secure,
         max_age=settings.jwt_refresh_expire_days * 86400,
         path="/api/auth",
     )

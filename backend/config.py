@@ -73,6 +73,10 @@ class Settings:
     provider_cache_ttl_seconds: int = field(default_factory=get_env("PROVIDER_CACHE_TTL_SECONDS", 30))
     provider_cache_max_keys: int = field(default_factory=get_env("PROVIDER_CACHE_MAX_KEYS", 500))
 
+    scrum_master_url: str = field(default_factory=get_env("SCRUM_MASTER_URL", "http://localhost:3001"))
+    internal_service_key: str = field(default_factory=get_env("INTERNAL_SERVICE_KEY", ""))
+    voice_feature_enabled: bool = field(default_factory=get_env("VOICE_FEATURE_ENABLED", True))
+
 
 @cache
 def get_settings() -> Settings:
